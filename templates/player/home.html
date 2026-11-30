@@ -12,6 +12,7 @@
     </button>
     <div class="u-menu" id="u-menu" role="menu" hidden>
       <a class="u-item" role="menuitem" id="u-profile" href="{% url 'accounts:profile' %}">👤 個人設定</a>
+      <a class="u-item" role="menuitem" id="u-chat" href="{% url 'chat:home' %}">💬 群組聊天</a>
       <button class="u-item" role="menuitem" id="x-open" type="button">📲 傳檔案</button>
       <button class="u-item" role="menuitem" id="s-open" type="button">🧩 分頁設定</button>
       <button class="u-item" role="menuitem" id="n-open" type="button">🔔 通知設定</button>
@@ -48,6 +49,7 @@
   <button class="tab" data-tab="plan" role="tab"{% if "plan" in hidden_tabs %} hidden{% endif %}><i>📅</i><span>行程 <b id="p-count">…</b></span></button>
   <button class="tab" data-tab="drama" role="tab"{% if "drama" in hidden_tabs %} hidden{% endif %}><i>📺</i><span>追劇 <b id="d-count">…</b></span></button>
   <button class="tab" data-tab="gacha" role="tab"{% if "gacha" in hidden_tabs %} hidden{% endif %}><i>🎴</i><span>抽卡 <b id="g-count">…</b></span></button>
+  <a class="tab" href="{% url 'chat:home' %}" style="text-decoration:none;"><i>💬</i><span>聊天</span></a>
 </nav>
 
 {% if not playlist %}

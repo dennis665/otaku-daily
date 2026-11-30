@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}群組聊天｜Ukiyo{% endblock %}
+{% block body_class %}chat-page{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'css/chat.css' %}">{% endblock %}
+{% block content %}
+<div class="chat-shell" id="chat-shell">
+  {# 半透明靜態／動態背景層 #}
+  <div class="chat-bg-layer" id="chat-bg-layer" hidden></div>
+  <div class="chat-bg-scrim" id="chat-bg-scrim" hidden></div>
+
+  {# 頂部列 #}
+  <header class="chat-header">
+    <a class="chat-back" href="/">← 首頁</a>
+    <button type="button" class="chat-room-btn" id="btn-open-groups" aria-label="切換或管理群組">
+      <span class="chat-room-name" id="active-group-name">載入中…</span>
+      <span class="chat-room-count" id="active-group-count"></span>
+      <span aria-hidden="true">▾</span>
+    </button>
+    <button type="button" class="chat-icon-btn" id="btn-open-members" title="群組成員與邀請">👥</button>
+    <button type="button" class="chat-icon-btn" id="btn-open-settings" title="字體與背景設定">⚙️</button>
+  </header>
+
+  {# 對話訊息區（初始載入 30 則，往上滑自動補載 20 則） #}
+  <main class="chat-messages" id="chat-messages" aria-live="polite">
+    <div class="chat-history-bar" id="chat-history-bar">載入訊息中…</div>
+    <div id="chat-list"></div>
+  </main>
+
+  {# 自製動態貼圖抽屜 #}
+  <div class="sticker-tray" id="sticker-tray" hidden>
+    <div class="sticker-pack-tabs" id="sticker-pack-tabs"></div>
+    <div class="sticker-grid" id="sticker-grid"></div>
+  </div>
+
+  {# 底部輸入列 #}
+  <footer class="chat-composer">
+    <button type="button" class="chat-icon-btn" id="btn-open-share" title="分享追劇／音樂／影片／活動">＋</button>
+    <button type="button" class="chat-icon-btn" id="btn-toggle-stickers" title="自製動態貼圖">😊</button>
+    <textarea class="chat-input" id="chat-input" rows="1" maxlength="1000" placeholder="輸入訊息…"></textarea>
+    <button type="button" class="chat-send-btn" id="btn-send">送出</button>
+  </footer>
+</div>
+
+<div class="chat-toast" id="chat-toast" hidden></div>
+
+{# 1. 群組管理視窗（切換、建立群組上限 5 個、刪除／退出） #}
+<div class="sheet-backdrop chat-sheet-backdrop" id="sheet-groups" hidden>
+  <div class="chat-sheet">
+    <div class="chat-sheet-hd">
+      <h3>💬 我的群組</h3>
+      <button type="button" class="chat-icon-btn" data-close aria-label="關閉">✕</button>
+    </div>
+    <div id="group-list-box"></div>
+    <hr style="border:none;border-top:1px solid rgba(255,255,255,.1);margin:14px 0;">
+    <div class="chat-field">
+      <label>
+        <span>建立新群組</span>
+        <span id="group-quota-label">已建立 {{ created_count }} / {{ max_groups }} 個</span>
+      </label>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <input class="chat-input-line" id="new-group-name" maxlength="40" placeholder="群組名稱（例：10月新番討論團）">
+        <input class="chat-input-line" id="new-group-desc" maxlength="120" placeholder="簡介（選填）">
+        <button type="button" class="chat-btn-primary" id="btn-create-group">＋ 建立群組</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# 2. 成員與邀請視窗 #}
+<div class="sheet-backdrop chat-sheet-backdrop" id="sheet-members" hidden>
+  <div class="chat-sheet">
+    <div class="chat-sheet-hd">
+      <h3>👥 群組成員與邀請</h3>
+      <button type="button" class="chat-icon-btn" data-close aria-label="關閉">✕</button>
+    </div>
+    <div class="chat-field">
+      <label><span>邀請連結（傳給朋友即可加入）</span></label>
+      <div style="display:flex;gap:6px;">
+        <input class="chat-input-line" id="invite-link-input" readonly>
+        <button type="button" class="chat-btn-primary" id="btn-copy-invite" style="white-space:nowrap;">複製</button>
+      </div>
+    </div>
+    <div class="chat-field">
+      <label><span>搜尋會員直接加入</span></label>
+      <input class="chat-input-line" id="invite-user-search" placeholder="輸入暱稱或帳號搜尋…">
+      <div id="invite-user-results" style="margin-top:8px;display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
+    <div class="chat-field">
+      <label><span>目前成員</span></label>
+      <div id="member-list-box" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+    </div>
+  </div>
+</div>
+
+{# 3. 分享卡片視窗（追劇／音樂／影片／活動） #}
+<div class="sheet-backdrop chat-sheet-backdrop" id="sheet-share" hidden>
+  <div class="chat-sheet">
+    <div class="chat-sheet-hd">
+      <h3>✨ 分享到群組</h3>
+      <button type="button" class="chat-icon-btn" data-close aria-label="關閉">✕</button>
+    </div>
+    <div class="chat-share-tabs" id="share-tabs">
+      <button type="button" class="chat-preset-btn active" data-type="drama">📺 追劇</button>
+      <button type="button" class="chat-preset-btn" data-type="music">🎵 音樂</button>
+      <button type="button" class="chat-preset-btn" data-type="video">🎬 影片</button>
+      <button type="button" class="chat-preset-btn" data-type="event">🎪 活動</button>
+    </div>
+    <div class="chat-field">
+      <input class="chat-input-line" id="share-search-input" placeholder="輸入關鍵字篩選…">
+    </div>
+    <div class="chat-share-list" id="share-list"></div>
+  </div>
+</div>
+
+{# 4. 個人設定視窗（字體大小、背景關閉/靜態/動態、素材、透明度） #}
+<div class="sheet-backdrop chat-sheet-backdrop" id="sheet-settings" hidden>
+  <div class="chat-sheet">
+    <div class="chat-sheet-hd">
+      <h3>⚙️ 聊天室外觀設定</h3>
+      <button type="button" class="chat-icon-btn" data-close aria-label="關閉">✕</button>
+    </div>
+
+    <div class="chat-field">
+      <label><span>字體大小</span><strong id="val-font-size">15px</strong></label>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button type="button" class="chat-icon-btn" id="btn-font-dec" aria-label="縮小字體">A-</button>
+        <input type="range" id="range-font-size" min="12" max="22" step="1" value="15" style="flex:1;">
+        <button type="button" class="chat-icon-btn" id="btn-font-inc" aria-label="放大字體">A+</button>
+      </div>
+    </div>
+
+    <div class="chat-field">
+      <label><span>背景模式（各自獨立設定）</span></label>
+      <div class="chat-seg" id="seg-bg-mode">
+        <button type="button" data-mode="none">關閉背景</button>
+        <button type="button" data-mode="static">靜態圖</button>
+        <button type="button" data-mode="dynamic">動態動畫</button>
+      </div>
+    </div>
+
+    <div class="chat-field" id="field-bg-presets">
+      <label><span>選擇背景素材</span></label>
+      <div class="chat-presets" id="bg-presets-box"></div>
+    </div>
+
+    <div class="chat-field" id="field-bg-opacity">
+      <label><span>背景不透明度</span><strong id="val-bg-opacity">40%</strong></label>
+      <input type="range" id="range-bg-opacity" min="10" max="80" step="5" value="40" style="width:100%;">
+    </div>
+  </div>
+</div>
+
+{# 影片卡片預覽彈窗 #}
+<div class="sheet-backdrop chat-sheet-backdrop" id="sheet-video" hidden>
+  <div class="chat-sheet">
+    <div class="chat-sheet-hd">
+      <h3 id="video-modal-title">🎬 影片播放</h3>
+      <button type="button" class="chat-icon-btn" data-close aria-label="關閉">✕</button>
+    </div>
+    <video id="chat-video-player" controls playsinline style="width:100%;border-radius:12px;background:#000;max-height:60dvh;"></video>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.CHAT_BOOT = {
+    groups: {{ groups_json|safe }},
+    activeGroupId: {{ active_group_id }},
+    createdCount: {{ created_count }},
+    maxGroups: {{ max_groups }},
+    settings: {{ settings_json|safe }},
+    stickers: {{ stickers_json|safe }},
+    backgrounds: {{ backgrounds_json|safe }},
+    initialPageSize: {{ initial_page_size }},
+    historyPageSize: {{ history_page_size }},
+    csrfToken: "{{ csrf_token }}"
+  };
+</script>
+<script src="{% static 'js/chat.js' %}"></script>
+{% endblock %}

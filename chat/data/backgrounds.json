@@ -1,0 +1,35 @@
+{
+  "static": [
+    {
+      "id": "starry_indigo",
+      "name": "星空藍紫",
+      "file": "chat/bg/starry_indigo.webp"
+    },
+    {
+      "id": "sakura_dusk",
+      "name": "櫻花晚霞",
+      "file": "chat/bg/sakura_dusk.webp"
+    }
+  ],
+  "dynamic": [
+    {
+      "id": "sakura_particles",
+      "name": "飄落櫻花星塵（超省電特效）",
+      "kind": "canvas",
+      "effect": "sakura"
+    },
+    {
+      "id": "starlight_particles",
+      "name": "銀河星海流動（超省電特效）",
+      "kind": "canvas",
+      "effect": "stars"
+    },
+    {
+      "id": "aurora_wave",
+      "name": "極光流動影片（輕量循環）",
+      "kind": "video",
+      "file": "chat/bg/aurora_wave.mp4",
+      "poster": "chat/bg/starry_indigo.webp"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "packs": [
+    {
+      "id": "ukiyo_star",
+      "name": "宅日常・星光動圖",
+      "icon": "✨",
+      "stickers": [
+        {
+          "id": "p1_call",
+          "label": "打Call!",
+          "file": "chat/stickers/p1_call.webp",
+          "animated": true
+        },
+        {
+          "id": "p1_love",
+          "label": "太愛了",
+          "file": "chat/stickers/p1_love.webp",
+          "animated": true
+        },
+        {
+          "id": "p1_music",
+          "label": "循環中",
+          "file": "chat/stickers/p1_music.webp",
+          "animated": true
+        },
+        {
+          "id": "p1_ok",
+          "label": "沒問題",
+          "file": "chat/stickers/p1_ok.webp",
+          "animated": true
+        }
+      ]
+    },
+    {
+      "id": "ukiyo_party",
+      "name": "霓虹揪團動圖",
+      "icon": "🎉",
+      "stickers": [
+        {
+          "id": "p2_plus1",
+          "label": "＋1！",
+          "file": "chat/stickers/p2_plus1.webp",
+          "animated": true
+        },
+        {
+          "id": "p2_watch",
+          "label": "開追！",
+          "file": "chat/stickers/p2_watch.webp",
+          "animated": true
+        },
+        {
+          "id": "p2_cheer",
+          "label": "辛苦了",
+          "file": "chat/stickers/p2_cheer.webp",
+          "animated": true
+        },
+        {
+          "id": "p2_gacha",
+          "label": "歐氣!",
+          "file": "chat/stickers/p2_gacha.webp",
+          "animated": true
+        }
+      ]
+    }
+  ]
+}

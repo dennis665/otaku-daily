@@ -17,5 +17,6 @@ urlpatterns = [
     path("dramas/", include("dramas.urls")),
     path("gacha/", include("gacha.urls")),
     path("transfer/", include("transfer.urls")),
+    path("chat/", include("chat.urls")),
     path("", include("player.urls")),
 ]
