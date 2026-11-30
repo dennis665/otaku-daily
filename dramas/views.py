@@ -126,6 +126,12 @@ def _filtered(request, qs):
     label = request.GET.get("label", "")
     q = normalize(request.GET.get("q", ""))
     media = request.GET.get("media", "")
+    # 指定單一作品（聊天室分享卡片「到追劇分頁看」）：只看這一部，其他條件不套用
+    work = request.GET.get("work", "")
+    if work.isdigit():
+        return qs.filter(source_id=int(work)).order_by("pk")
+    if work.startswith("w") and work[1:].isdigit():
+        return qs.filter(pk=int(work[1:])).order_by("pk")
     if label:
         qs = qs.filter(airings__label=label)
     if q:

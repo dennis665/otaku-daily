@@ -63,6 +63,10 @@ body.auth { display: grid; place-items: center; max-width: none; background: rad
 .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; background: var(--bg2); padding: 5px; border-radius: 14px; margin-bottom: 16px; }
 .tab { border: 0; background: transparent; color: var(--muted); padding: 10px; border-radius: 10px; cursor: pointer; }
 .tab b { font-size: .75rem; background: var(--line); border-radius: 99px; padding: 1px 8px; margin-left: 4px; }
+.tab-link { text-decoration: none; }
+.tab b.c-unread { background: #ff5a5f; color: #fff; }
+.tab b.c-unread[hidden] { display: none; }
+.tab[hidden] { display: none; }
 .tab.active { background: var(--card); color: var(--text); box-shadow: 0 2px 10px rgba(0, 0, 0, .3); }
 .panel { display: none; }
 .panel.active { display: block; }
@@ -374,6 +378,9 @@ body.sheet-open { overflow: hidden; }
 .d-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 .d-tools[hidden] { display: none; }
 .d-tools select { flex: 1 1 140px; min-width: 0; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); font: inherit; font-size: .85rem; }
+/* 只顯示聊天室分享的那一部作品時的提示列 */
+.d-pin { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; padding: 8px 12px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); font-size: .9rem; }
+.d-pin[hidden] { display: none; }
 .d-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .d-card { display: flex; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px; }
 .d-cover { position: relative; flex: none; width: 86px; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: var(--bg2); }

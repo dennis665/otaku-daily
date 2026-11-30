@@ -16,6 +16,15 @@
   let mineTotal = 0;
   const label = { mine: '', explore: null };   // explore 第一次會預設為本季
   const navCache = {};
+  let pinWork = '';   // 只顯示某一部作品（從聊天室分享卡片進來），見最下面
+
+  const pinBar = document.createElement('div');
+  pinBar.className = 'd-pin';
+  pinBar.hidden = true;
+  pinBar.innerHTML = '<span>📌 聊天室分享的作品</span><button type="button" class="chip">✕ 顯示全部</button>';
+  $('d-pager-top').before(pinBar);
+  const unpin = () => { if (!pinWork) return false; pinWork = ''; pinBar.hidden = true; return true; };
+  pinBar.querySelector('button').addEventListener('click', () => { unpin(); restart(); });
 
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -178,7 +187,9 @@
     try {
       await renderNav();
       const params = new URLSearchParams({ page: pager.page, size: pager.size, q: search.value.trim(), label: label[view] || '' });
-      if (view === 'explore') {
+      pinBar.hidden = !pinWork;
+      if (pinWork) params.set('work', pinWork);
+      else if (view === 'explore') {
         params.set('media', $('d-media').value);
         if (onlyNew) params.set('only', 'new');
       }
@@ -202,6 +213,7 @@
   // ---------- 操作 ----------
   $('d-views').querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => {
     view = c.dataset.view;
+    unpin();
     $('d-views').querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x === c));
     $('d-tools').hidden = view !== 'explore';
     search.placeholder = view === 'mine' ? '在我的追劇裡搜尋' : '搜尋整個劇庫（中文、日文、別名都可以）';
@@ -211,6 +223,7 @@
   let timer = null;
   search.addEventListener('input', () => {
     clearBtn.hidden = !search.value;
+    unpin();
     clearTimeout(timer);
     timer = setTimeout(restart, 350);
   });
@@ -219,9 +232,13 @@
   $('d-new').addEventListener('click', () => { onlyNew = !onlyNew; $('d-new').classList.toggle('active', onlyNew); restart(); });
 
   // 首次切到追劇分頁才載入；分頁標籤上的數字在背景先讀
-  // 若網址帶有 ?tab=drama&dq=<作品名>（例如從聊天室分享卡片點進來），自動切到「探索劇庫」並精準篩選該作品
-  const urlDq = new URLSearchParams(location.search).get('dq');
-  if (urlDq) {
+  // 網址 ?tab=drama&work=<作品編號>（聊天室分享卡片「到追劇分頁看」）：只顯示那一部，上方「✕ 顯示全部」回到原本的清單
+  // player.js 切完分頁就把網址參數清掉了，所以從它留下的 window.appLaunchParams 讀
+  // （舊的分享卡片是 &dq=<作品名>：改成在探索劇庫搜尋這個名稱）
+  const launch = window.appLaunchParams || new URLSearchParams(location.search);
+  pinWork = launch.get('tab') === 'drama' ? (launch.get('work') || '') : '';
+  const urlDq = launch.get('tab') === 'drama' ? launch.get('dq') : '';
+  if (urlDq && !pinWork) {
     view = 'explore';
     label.explore = '';
     search.value = urlDq;

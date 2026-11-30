@@ -45,6 +45,8 @@ class ChatMember(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chat_memberships")
     is_owner = models.BooleanField("群組建立者", default=False)
     joined_at = models.DateTimeField(auto_now_add=True)
+    # 已讀到哪一則（未讀數＝之後別人傳的訊息數）；打開群組看到最新訊息時更新
+    last_read_id = models.BigIntegerField("已讀到的訊息編號", default=0)
 
     class Meta:
         verbose_name = verbose_name_plural = "聊天群組成員"
@@ -54,6 +56,18 @@ class ChatMember(models.Model):
 
     def __str__(self):
         return f"{self.group.name} - {self.user}"
+
+
+class ChatInvitation(models.Model):
+    """邀請會員加入群組：對方在聊天室按「加入」才會成為成員（不能直接把人拉進群組）"""
+    group = models.ForeignKey(ChatGroup, on_delete=models.CASCADE, related_name="invitations")
+    invitee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chat_invitations")
+    inviter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "聊天群組邀請"
+        constraints = [models.UniqueConstraint(fields=["group", "invitee"], name="unique_chat_invitation")]
 
 
 class ChatMessage(models.Model):
@@ -82,6 +96,8 @@ class ChatMessage(models.Model):
     card_type = models.CharField("卡片類型", max_length=12, choices=CardType.choices, blank=True, default="")
     card_data = models.JSONField("卡片內容", default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    # 收回：內容清空，只留「訊息已收回」（每人可在外觀設定選擇不顯示）
+    recalled_at = models.DateTimeField("收回時間", null=True, blank=True)
 
     class Meta:
         verbose_name = verbose_name_plural = "聊天訊息"
@@ -109,6 +125,7 @@ class ChatUserSettings(models.Model):
     bg_mode = models.CharField("背景模式", max_length=10, choices=BgMode.choices, default=BgMode.DYNAMIC)
     bg_id = models.CharField("背景素材編號", max_length=60, default="sakura_particles")
     bg_opacity = models.PositiveSmallIntegerField("背景不透明度(%)", default=40)
+    hide_recalled = models.BooleanField("不顯示「訊息已收回」", default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -120,4 +137,5 @@ class ChatUserSettings(models.Model):
             "bg_mode": self.bg_mode if self.bg_mode in ("none", "static", "dynamic") else "dynamic",
             "bg_id": self.bg_id or "sakura_particles",
             "bg_opacity": max(10, min(80, int(self.bg_opacity or 40))),
+            "hide_recalled": bool(self.hide_recalled),
         }

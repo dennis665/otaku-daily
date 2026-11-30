@@ -82,8 +82,8 @@
       </div>
     </div>
     <div class="chat-field">
-      <label><span>搜尋會員直接加入</span></label>
-      <input class="chat-input-line" id="invite-user-search" placeholder="輸入暱稱或帳號搜尋…">
+      <label><span>搜尋會員邀請（對方按「加入」才會進群組）</span></label>
+      <input class="chat-input-line" id="invite-user-search" placeholder="認識的人打部分名字；其他人要打完整帳號或暱稱">
       <div id="invite-user-results" style="margin-top:8px;display:flex;flex-direction:column;gap:6px;"></div>
     </div>
     <div class="chat-field">
@@ -144,10 +144,43 @@
       <div class="chat-presets" id="bg-presets-box"></div>
     </div>
 
+    <div class="chat-field">
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;">
+        <span>不顯示「已收回訊息」的提示</span>
+        <input type="checkbox" id="chk-hide-recalled">
+      </label>
+    </div>
+
     <div class="chat-field" id="field-bg-opacity">
       <label><span>背景不透明度</span><strong id="val-bg-opacity">40%</strong></label>
       <input type="range" id="range-bg-opacity" min="10" max="80" step="5" value="40" style="width:100%;">
     </div>
+  </div>
+</div>
+
+{# 長按自己的訊息：收回／複製 #}
+<div class="sheet-backdrop chat-sheet-backdrop" id="sheet-msg" hidden>
+  <div class="chat-sheet">
+    <div class="chat-sheet-hd">
+      <h3>訊息</h3>
+      <button type="button" class="chat-icon-btn" data-close aria-label="關閉">✕</button>
+    </div>
+    <div style="display:grid;gap:8px;">
+      <button type="button" class="chat-card-btn" id="msg-act-recall">↩️ 收回訊息</button>
+      <button type="button" class="chat-card-btn" id="msg-act-copy">📋 複製文字</button>
+    </div>
+    <p style="font-size:12px;color:#b2aee0;margin:10px 0 0;">收回後大家會看到「已收回訊息」，可以在 ⚙️ 外觀設定選擇不顯示這些提示。</p>
+  </div>
+</div>
+
+{# 追劇卡片：在聊天室裡看作品、直接加入追劇 #}
+<div class="sheet-backdrop chat-sheet-backdrop" id="sheet-drama" hidden>
+  <div class="chat-sheet">
+    <div class="chat-sheet-hd">
+      <h3>📺 分享的作品</h3>
+      <button type="button" class="chat-icon-btn" data-close aria-label="關閉">✕</button>
+    </div>
+    <div id="drama-sheet-body"></div>
   </div>
 </div>
 
@@ -167,6 +200,8 @@
 <script>
   window.CHAT_BOOT = {
     groups: {{ groups_json|safe }},
+    invitations: {{ invitations_json|safe }},
+    isStaff: {{ request.user.is_staff|yesno:"true,false" }},
     activeGroupId: {{ active_group_id }},
     createdCount: {{ created_count }},
     maxGroups: {{ max_groups }},

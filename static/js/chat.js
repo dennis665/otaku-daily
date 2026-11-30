@@ -4,6 +4,8 @@
 
   const state = {
     groups: B.groups || [],
+    invitations: B.invitations || [],
+    rev: 0,
     activeGroupId: B.activeGroupId,
     createdCount: B.createdCount || 0,
     maxGroups: B.maxGroups || 5,
@@ -37,6 +39,13 @@
     toastEl.hidden = false;
     clearTimeout(toastEl._t);
     toastEl._t = setTimeout(() => { toastEl.hidden = true; }, 2400);
+  }
+
+  // 只允許站內路徑或 http(s) 網址（伺服器也會過濾，這裡再擋一次）
+  function safeUrl(u) {
+    u = String(u || "").trim();
+    if (u.startsWith("/") && !u.startsWith("//")) return u;
+    return /^https?:\/\//i.test(u) ? u : "";
   }
 
   function esc(str) {
@@ -183,6 +192,8 @@
 
   function syncSettingsUI() {
     const s = state.settings;
+    msgList.classList.toggle("hide-recalled", Boolean(s.hide_recalled));
+    document.getElementById("chk-hide-recalled").checked = Boolean(s.hide_recalled);
     document.getElementById("val-font-size").textContent = `${s.font_size}px`;
     document.getElementById("range-font-size").value = s.font_size;
     document.getElementById("val-bg-opacity").textContent = `${s.bg_opacity}%`;
@@ -230,7 +241,9 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       if (state.settings.bg_mode === "dynamic") applySettings();
+      state.lastActivity = Date.now();   // 切回來時先用最快的間隔
       pollNewMessages();
+      schedulePoll();
     } else {
       stopBgAnim();
     }
@@ -239,17 +252,17 @@
   // ===== 訊息渲染 =====
   function renderCardHtml(m) {
     const c = m.card_data || {};
-    const thumb = c.thumb ? `<img class="chat-card-thumb" src="${esc(c.thumb)}" alt="" loading="lazy">` : "";
+    const thumb = safeUrl(c.thumb) ? `<img class="chat-card-thumb" src="${esc(safeUrl(c.thumb))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
     let action = "";
-    if (m.card_type === "music" && c.url) {
-      action = `<audio class="chat-card-audio" controls preload="none" src="${esc(c.url)}"></audio>`;
-    } else if (m.card_type === "video" && c.url) {
-      action = `<button type="button" class="chat-card-btn" data-play-video="${esc(c.url)}" data-video-title="${esc(c.title)}">▶ 觀看影片</button>`;
-    } else if (c.url) {
-      let href = c.url;
-      if (m.card_type === "drama" && href.includes("tab=drama") && !href.includes("dq=") && c.title) {
-        href = `/?tab=drama&dq=${encodeURIComponent(c.title)}`;
-      }
+    if (m.card_type === "music" && safeUrl(c.url)) {
+      action = `<audio class="chat-card-audio" controls preload="none" src="${esc(safeUrl(c.url))}"></audio>`;
+    } else if (m.card_type === "video" && safeUrl(c.url)) {
+      action = `<button type="button" class="chat-card-btn" data-play-video="${esc(safeUrl(c.url))}" data-video-title="${esc(c.title)}">▶ 觀看影片</button>`;
+    } else if (m.card_type === "drama" && c.id) {
+      // 追劇：在聊天室裡直接打開作品（不離開聊天室，可直接加入追劇）
+      action = `<button type="button" class="chat-card-btn" data-drama-card="${esc(c.id)}">查看作品 →</button>`;
+    } else if (safeUrl(c.url)) {
+      const href = safeUrl(c.url);
       const target = href.startsWith("http") ? ' target="_blank" rel="noopener"' : "";
       action = `<a class="chat-card-btn" href="${esc(href)}"${target}>查看詳情 →</a>`;
     }
@@ -262,6 +275,13 @@
     row.className = "chat-row" + (m.is_mine ? " is-mine" : "");
     row.dataset.msgId = m.id;
     row.dataset.date = m.date;
+
+    if (m.recalled) {
+      // 收回的訊息：置中一行灰字（外觀設定可選擇整個不顯示）
+      row.className = "chat-row is-recalled";
+      row.innerHTML = `<div class="chat-recalled">${m.is_mine ? "你" : esc(m.sender_name)}已收回訊息・${esc(m.time)}</div>`;
+      return row;
+    }
 
     let contentHtml = "";
     if (m.kind === "sticker" && m.sticker) {
@@ -285,19 +305,72 @@
     return row;
   }
 
-  function renderAllMessages() {
-    msgList.innerHTML = "";
-    let lastDate = "";
-    for (const m of state.messages) {
+  // 渲染：只有切換群組時整個重畫；新訊息只在最後面加上新的、往上補載只在最前面插入、
+  // 收回只換掉那一則，已經在畫面上的貼圖、影片、音樂不會被重建（手機不用一直重新解碼動態貼圖）
+  function buildFragment(list, prevDate) {
+    const frag = document.createDocumentFragment();
+    let lastDate = prevDate;
+    for (const m of list) {
       if (m.date !== lastDate) {
         const sep = document.createElement("div");
         sep.className = "chat-date-sep";
+        sep.dataset.date = m.date;
         sep.textContent = m.date;
-        msgList.appendChild(sep);
+        frag.appendChild(sep);
         lastDate = m.date;
       }
-      msgList.appendChild(createMessageNode(m));
+      frag.appendChild(createMessageNode(m));
     }
+    return frag;
+  }
+
+  function renderAllMessages() {
+    msgList.replaceChildren(buildFragment(state.messages, ""));
+    updateHistoryBar();
+  }
+
+  function appendMessages(list) {
+    const lastRow = msgList.querySelector(".chat-row:last-child");
+    msgList.appendChild(buildFragment(list, lastRow ? lastRow.dataset.date : ""));
+    trimOldMessages();
+  }
+
+  function prependMessages(list) {
+    const frag = buildFragment(list, "");
+    // 原本最上面的日期分隔線若跟補進來的最後一天相同，就拿掉（避免同一天出現兩次）
+    const firstSep = msgList.querySelector(".chat-date-sep");
+    if (firstSep && list.length && firstSep.dataset.date === list[list.length - 1].date && msgList.firstElementChild === firstSep) firstSep.remove();
+    msgList.prepend(frag);
+    updateHistoryBar();
+  }
+
+  function replaceMessage(m) {
+    const i = state.messages.findIndex((x) => x.id === m.id);
+    if (i < 0) return;
+    state.messages[i] = m;
+    const old = msgList.querySelector(`.chat-row[data-msg-id="${m.id}"]`);
+    if (old) old.replaceWith(createMessageNode(m));
+  }
+
+  // 畫面上最多保留 MAX_DOM 則：停在最底下聊很久時，把最舊的移出畫面（往上滑會再從伺服器補回來）
+  const MAX_DOM = 300;
+  function trimOldMessages() {
+    const extra = state.messages.length - MAX_DOM;
+    if (extra <= 0 || state.loadingOlder) return;
+    const nearBottom = msgContainer.scrollHeight - msgContainer.scrollTop - msgContainer.clientHeight < 200;
+    if (!nearBottom) return;   // 正在往上看舊訊息時不動
+    state.messages.splice(0, extra);
+    state.hasMore = true;
+    const keepFirst = state.messages[0];
+    // 移除第一則保留訊息之前的所有節點，再補回它的日期分隔線
+    while (msgList.firstElementChild && msgList.firstElementChild.dataset.msgId !== String(keepFirst.id)) {
+      msgList.firstElementChild.remove();
+    }
+    const sep = document.createElement("div");
+    sep.className = "chat-date-sep";
+    sep.dataset.date = keepFirst.date;
+    sep.textContent = keepFirst.date;
+    msgList.prepend(sep);
     updateHistoryBar();
   }
 
@@ -328,7 +401,18 @@
 
     try {
       const data = await api(`/chat/api/groups/${groupId}/messages/?limit=${B.initialPageSize}`, { loading: false });
+      if (groupId !== state.activeGroupId) return;   // 等待期間又切到別的群組
       state.messages = data.messages || [];
+      state.pingToken = data.ping_token || null;
+      state.rev = data.rev || 0;
+      state.lastActivity = Date.now();
+      const g = state.groups.find((x) => x.id === groupId);
+      if (g) {
+        g.unread = 0;
+        g.hasNew = false;
+        if (state.messages.length) g.latest_id = state.messages[state.messages.length - 1].id;
+      }
+      updateGroupHeader();
       state.hasMore = Boolean(data.has_more);
       renderAllMessages();
       scrollToBottom();
@@ -354,7 +438,7 @@
       state.hasMore = Boolean(data.has_more);
       if (older.length) {
         state.messages = older.concat(state.messages);
-        renderAllMessages();
+        prependMessages(older);
         // 鎖定捲動位置，畫面不跳動
         msgContainer.scrollTop = msgContainer.scrollHeight - prevHeight + prevTop;
       }
@@ -366,30 +450,79 @@
     }
   }
 
+  // 輪詢：先用 ping（只讀伺服器快取、不查資料庫）問「最新訊息編號」，比自己的新才真的去讀訊息
+  // 有新訊息時每 4 秒問一次；一直沒動靜就慢慢放寬到每 15 秒（見 schedulePoll）
+  let pollBusy = false;
   async function pollNewMessages() {
-    if (document.visibilityState !== "visible" || !state.activeGroupId) return;
+    if (document.visibilityState !== "visible" || !state.activeGroupId || pollBusy) return;
+    const groupId = state.activeGroupId;
     const newestId = state.messages.length ? state.messages[state.messages.length - 1].id : 0;
-    const nearBottom = msgContainer.scrollHeight - msgContainer.scrollTop - msgContainer.clientHeight < 120;
+    pollBusy = true;
     try {
-      const data = await api(`/chat/api/groups/${state.activeGroupId}/messages/?after_id=${newestId}`, { loading: false });
-      const incoming = data.messages || [];
-      if (incoming.length) {
-        const existingIds = new Set(state.messages.map((x) => x.id));
-        let added = false;
-        for (const m of incoming) {
-          if (!existingIds.has(m.id)) {
-            state.messages.push(m);
-            added = true;
-          }
+      if (state.pingToken) {
+        const r = await fetch(`/chat/api/ping/?t=${encodeURIComponent(state.pingToken)}`, { credentials: "same-origin", loading: false });
+        if (r.ok) {
+          const p = await r.json();
+          markOtherGroups(p.latest || {});
+          const latest = (p.latest || {})[groupId] || 0;
+          const rev = (p.rev || {})[groupId] || 0;
+          // 沒有新訊息、也沒有人收回：到此為止，伺服器完全沒碰資料庫
+          if (!(latest > newestId) && rev === state.rev) return;
         }
-        if (added) {
-          renderAllMessages();
-          if (nearBottom) scrollToBottom();
-        }
+        // 通行證過期（403）或其他錯誤：改走一般 API，順便換一張新的通行證
       }
+      await fetchNewMessages(groupId, newestId);
     } catch (e) {
       // 靜默略過背景輪詢偶發錯誤
+    } finally {
+      pollBusy = false;
     }
+  }
+
+  async function fetchNewMessages(groupId, newestId) {
+    const nearBottom = msgContainer.scrollHeight - msgContainer.scrollTop - msgContainer.clientHeight < 120;
+    const data = await api(`/chat/api/groups/${groupId}/messages/?after_id=${newestId}&recalled_since=${state.rev || 0}`, { loading: false });
+    if (groupId !== state.activeGroupId) return;   // 等待期間切換了群組
+    if (data.ping_token) state.pingToken = data.ping_token;
+    // 別人（或自己在另一台裝置）收回的訊息：畫面上換成「已收回」
+    for (const id of data.recalled || []) {
+      const m = state.messages.find((x) => x.id === id);
+      if (m && !m.recalled) replaceMessage({ id: m.id, sender_name: m.sender_name, is_mine: m.is_mine, recalled: true, kind: "recalled", time: m.time, date: m.date });
+    }
+    if (data.rev != null) state.rev = data.rev;
+    const existingIds = new Set(state.messages.map((x) => x.id));
+    const fresh = (data.messages || []).filter((m) => !existingIds.has(m.id));
+    if (!fresh.length) return;
+    state.lastActivity = Date.now();
+    state.messages.push(...fresh);
+    const g = getActiveGroup();
+    if (g) g.latest_id = fresh[fresh.length - 1].id;
+    appendMessages(fresh);
+    if (nearBottom) scrollToBottom();
+  }
+
+  // 其他群組有新訊息：群組按鈕亮紅點（ping 就有每個群組的最新編號，不用另外查）
+  function markOtherGroups(latestMap) {
+    let any = false;
+    for (const g of state.groups) {
+      if (g.id === state.activeGroupId) continue;
+      if ((latestMap[g.id] || 0) > (g.latest_id || 0)) g.hasNew = true;
+      if (g.hasNew || g.unread > 0) any = true;
+    }
+    document.getElementById("btn-open-groups").classList.toggle("has-new", any || state.invitations.length > 0);
+  }
+
+  // 輪詢間隔：最近 1 分鐘內有新訊息或自己有操作 → 4 秒；之後 → 8 秒；超過 5 分鐘沒動靜 → 15 秒
+  function pollDelay() {
+    const idle = Date.now() - (state.lastActivity || 0);
+    return idle < 60000 ? 4000 : idle < 300000 ? 8000 : 15000;
+  }
+  function schedulePoll() {
+    clearTimeout(state.pollTimer);
+    state.pollTimer = setTimeout(async () => {
+      await pollNewMessages();
+      schedulePoll();
+    }, pollDelay());
   }
 
   msgContainer.addEventListener("scroll", () => {
@@ -398,8 +531,78 @@
     }
   });
 
-  // 影片卡片播放委派
+  // ===== 追劇卡片：在聊天室裡打開作品 =====
+  const dramaBox = document.getElementById("drama-sheet-body");
+  function dramaBtn(tag, text, cls = "chat-card-btn") {
+    const n = document.createElement(tag);
+    n.className = cls;
+    n.textContent = text;
+    if (tag === "button") n.type = "button";
+    return n;
+  }
+  async function openDramaCard(cid) {
+    dramaBox.innerHTML = `<div class="chat-drama-empty">讀取中…</div>`;
+    openSheet("sheet-drama");
+    try {
+      const { work: w } = await api(`/chat/api/drama/${encodeURIComponent(cid)}/`);
+      dramaBox.innerHTML = "";
+      const wrap = document.createElement("div");
+      wrap.className = "chat-drama";
+      const img = safeUrl(w.images && w.images[0]);
+      wrap.innerHTML = `
+        ${img ? `<img class="chat-drama-cover" src="${esc(img)}" alt="" referrerpolicy="no-referrer">` : ""}
+        <div class="chat-drama-body">
+          <h4>${esc(w.title)}</h4>
+          ${w.alt_titles && w.alt_titles.length ? `<p class="chat-drama-alt">${esc(w.alt_titles.slice(0, 2).join("／"))}</p>` : ""}
+          <div class="chat-drama-tags">
+            <span>${esc(w.media)}</span>${w.latest ? `<span>${esc(w.latest)}</span>` : ""}${w.followers ? `<span>👥 ${esc(w.followers)}</span>` : ""}
+          </div>
+          ${w.airings && w.airings.length > 1 ? `<p class="chat-drama-alt">播出／上映：${esc(w.airings.join("、"))}</p>` : ""}
+        </div>`;
+      const acts = document.createElement("div");
+      acts.className = "chat-drama-acts";
+      const fb = dramaBtn("button", w.followed ? "✓ 追劇中" : "＋ 追劇");
+      fb.classList.toggle("on", w.followed);
+      fb.addEventListener("click", async () => {
+        try {
+          const r = await api(`/dramas/api/works/${w.id}/follow/`, { method: "POST", loading: false });
+          w.followed = r.followed;
+          fb.textContent = r.followed ? "✓ 追劇中" : "＋ 追劇";
+          fb.classList.toggle("on", r.followed);
+          toast(r.followed ? "已加入我的追劇" : "已從我的追劇移除");
+        } catch (e) { toast(e.message); }
+      });
+      acts.append(fb);
+      const song = w.mp3 && w.mp3[0] && safeUrl(w.mp3[0].url);
+      if (song) {
+        const au = document.createElement("audio");
+        au.className = "chat-card-audio";
+        au.controls = true;
+        au.preload = "none";
+        au.src = song;
+        acts.append(au);
+      }
+      const go = dramaBtn("a", "📺 到追劇分頁看");
+      go.href = safeUrl(w.drama_url) || "/?tab=drama";
+      acts.append(go);
+      if (safeUrl(w.info_url)) {
+        const info = dramaBtn("a", "資訊 ↗");
+        info.href = safeUrl(w.info_url);
+        info.target = "_blank";
+        info.rel = "noopener";
+        acts.append(info);
+      }
+      wrap.append(acts);
+      dramaBox.append(wrap);
+    } catch (e) {
+      dramaBox.innerHTML = `<div class="chat-drama-empty">${esc(e.message)}</div>`;
+    }
+  }
+
+  // 卡片按鈕委派：追劇、影片
   msgList.addEventListener("click", (e) => {
+    const dc = e.target.closest("[data-drama-card]");
+    if (dc) { openDramaCard(dc.dataset.dramaCard); return; }
     const btn = e.target.closest("[data-play-video]");
     if (!btn) return;
     const vid = document.getElementById("chat-video-player");
@@ -419,9 +622,13 @@
       });
       if (data.message && !state.messages.some((x) => x.id === data.message.id)) {
         state.messages.push(data.message);
-        renderAllMessages();
+        const g = getActiveGroup();
+        if (g) g.latest_id = data.message.id;
+        appendMessages([data.message]);
         scrollToBottom();
       }
+      state.lastActivity = Date.now();   // 自己剛講話：對方很可能馬上回，改回最快的檢查間隔
+      schedulePoll();
     } catch (e) {
       toast(e.message);
     }
@@ -497,6 +704,7 @@
       vid.pause();
       vid.removeAttribute("src");
     }
+    el.querySelectorAll("audio").forEach((a) => a.pause());
     el.hidden = true;
   }
 
@@ -522,18 +730,35 @@
   function renderGroupList() {
     const box = document.getElementById("group-list-box");
     box.innerHTML = "";
+    // 待回覆的邀請（對方同意才會加入群組）
+    state.invitations.forEach((inv) => {
+      const item = document.createElement("div");
+      item.className = "chat-group-item chat-invite-item";
+      item.innerHTML = `
+        <div style="min-width:0;flex:1;">
+          <div style="font-weight:700;font-size:14px;">📩 ${esc(inv.group_name)}</div>
+          <div style="font-size:12px;color:#b2aee0;">${inv.inviter ? `${esc(inv.inviter)} 邀請你加入` : "邀請你加入"}</div>
+        </div>
+        <button type="button" class="chat-btn-ok" data-inv-accept="${inv.id}">加入</button>
+        <button type="button" class="chat-btn-danger" data-inv-decline="${inv.id}">婉拒</button>`;
+      box.appendChild(item);
+    });
     state.groups.forEach((g) => {
       const item = document.createElement("div");
       item.className = "chat-group-item" + (g.id === state.activeGroupId ? " active" : "");
+      const badge = g.id !== state.activeGroupId && g.unread > 0
+        ? `<span class="chat-unread">${g.unread > 99 ? "99+" : g.unread}</span>`
+        : (g.id !== state.activeGroupId && g.hasNew ? `<span class="chat-unread dot"></span>` : "");
       item.innerHTML = `
         <div style="min-width:0;flex:1;">
-          <div style="font-weight:700;font-size:14px;">${g.is_lobby ? "🌸 " : "💬 "}${esc(g.name)} <span style="font-size:12px;color:#b8b4e6;">(${g.member_count})</span></div>
+          <div style="font-weight:700;font-size:14px;">${g.is_lobby ? "🌸 " : "💬 "}${esc(g.name)} <span style="font-size:12px;color:#b8b4e6;">(${g.member_count})</span>${badge}</div>
           ${g.preview ? `<div style="font-size:12px;color:#b2aee0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(g.preview)}</div>` : ""}
         </div>
         ${g.can_delete ? `<button type="button" class="chat-btn-danger" data-del-group="${g.id}">刪除</button>` : (!g.is_lobby && !g.is_owner ? `<button type="button" class="chat-btn-danger" data-leave-group="${g.id}">退出</button>` : "")}
       `;
       item.addEventListener("click", (e) => {
         if (e.target.closest("[data-del-group]") || e.target.closest("[data-leave-group]")) return;
+        if (g.id === state.activeGroupId) { closeSheet(document.getElementById("sheet-groups")); return; }
         closeSheet(document.getElementById("sheet-groups"));
         loadInitialMessages(g.id);
       });
@@ -543,6 +768,27 @@
   }
 
   document.getElementById("group-list-box").addEventListener("click", async (e) => {
+    const acc = e.target.closest("[data-inv-accept]");
+    const dec = e.target.closest("[data-inv-decline]");
+    if (acc || dec) {
+      const id = Number((acc || dec).dataset[acc ? "invAccept" : "invDecline"]);
+      try {
+        const res = await api(`/chat/api/invitations/${id}/${acc ? "accept" : "decline"}/`, { method: "POST", loading: false });
+        state.invitations = state.invitations.filter((x) => x.id !== id);
+        if (acc && res.group) {
+          if (res.ping_token) state.pingToken = res.ping_token;
+          if (!state.groups.some((g) => g.id === res.group.id)) state.groups.push(res.group);
+          closeSheet(document.getElementById("sheet-groups"));
+          loadInitialMessages(res.group.id);
+          toast(`已加入「${res.group.name}」`);
+        } else {
+          toast("已婉拒邀請");
+        }
+        renderGroupList();
+        markOtherGroups({});
+      } catch (err) { toast(err.message); }
+      return;
+    }
     const delBtn = e.target.closest("[data-del-group]");
     if (delBtn) {
       const gid = Number(delBtn.dataset.delGroup);
@@ -579,8 +825,11 @@
     try {
       const res = await api("/chat/api/groups/", { loading: false });
       state.groups = res.groups;
+      state.invitations = res.invitations || [];
       state.createdCount = res.created_count;
+      if (res.ping_token) state.pingToken = res.ping_token;
       renderGroupList();
+      markOtherGroups({});
     } catch (e) {}
     openSheet("sheet-groups");
   });
@@ -597,6 +846,7 @@
       });
       state.groups.push(res.group);
       state.createdCount = res.created_count;
+      if (res.ping_token) state.pingToken = res.ping_token;
       nameEl.value = "";
       descEl.value = "";
       renderGroupList();
@@ -617,6 +867,8 @@
       const box = document.getElementById("member-list-box");
       box.innerHTML = res.members
         .map((m) => `<span class="chat-card-badge">${m.is_owner ? "👑 " : ""}${esc(m.name)}</span>`)
+        .join("") + (res.pending || [])
+        .map((n) => `<span class="chat-card-badge" style="opacity:.6;">📩 ${esc(n)}（等待回覆）</span>`)
         .join("");
     } catch (e) { toast(e.message); }
   });
@@ -637,8 +889,8 @@
       try {
         const res = await api(`/chat/api/users/search/?q=${encodeURIComponent(q)}`, { loading: false });
         resBox.innerHTML = res.users.length
-          ? res.users.map((u) => `<button type="button" class="chat-share-row" data-invite-u="${esc(u.username)}"><span>👤 ${esc(u.name)}（${esc(u.username)}）</span><span style="margin-left:auto;color:#a29bfe;">＋加入</span></button>`).join("")
-          : `<div style="font-size:12px;color:#aaa;">找不到符合的會員</div>`;
+          ? res.users.map((u) => `<button type="button" class="chat-share-row" data-invite-u="${esc(u.username)}"><span>👤 ${esc(u.name)}（${esc(u.username)}）</span><span style="margin-left:auto;color:#a29bfe;">📩 邀請</span></button>`).join("")
+          : `<div style="font-size:12px;color:#aaa;">找不到符合的會員。不在同一個群組或行程群組的人，要輸入完整的帳號或暱稱才找得到。</div>`;
       } catch (err) {}
     }, 250);
   });
@@ -651,10 +903,7 @@
         method: "POST",
         body: { username: btn.dataset.inviteU },
       });
-      toast(res.added ? `已將 ${res.name} 加入群組` : `${res.name} 已在群組內`);
-      const g = getActiveGroup();
-      if (g) g.member_count = res.member_count;
-      updateGroupHeader();
+      toast(res.invited ? `已邀請 ${res.name}，對方按「加入」後就會進群組` : `已經邀請過 ${res.name}，等待對方回覆`);
       document.getElementById("btn-open-members").click();
     } catch (err) { toast(err.message); }
   });
@@ -722,6 +971,64 @@
     openSheet("sheet-settings");
   });
 
+  document.getElementById("chk-hide-recalled").addEventListener("change", (e) => {
+    state.settings.hide_recalled = e.target.checked;
+    applySettings();
+    saveSettingsDebounced();
+  });
+
+  // ===== 收回訊息：長按（電腦按右鍵）自己的訊息 =====
+  const msgSheet = document.getElementById("sheet-msg");
+  let pressTimer = null;
+  let pressStart = null;
+  let pickedMsg = null;
+  function openMsgActions(row) {
+    const m = state.messages.find((x) => String(x.id) === row.dataset.msgId);
+    if (!m || m.recalled || !(m.is_mine || B.isStaff)) return;
+    pickedMsg = m;
+    document.getElementById("msg-act-copy").hidden = !(m.kind === "text" && m.body);
+    document.getElementById("msg-act-recall").textContent = m.is_mine ? "↩️ 收回訊息" : "↩️ 收回這則訊息（管理者）";
+    openSheet("sheet-msg");
+  }
+  const rowOf = (e) => e.target.closest(".chat-row:not(.is-recalled)");
+  msgList.addEventListener("pointerdown", (e) => {
+    const row = rowOf(e);
+    if (!row || e.target.closest("button, a, audio, video")) return;
+    pressStart = { x: e.clientX, y: e.clientY };
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => openMsgActions(row), 500);
+  });
+  msgList.addEventListener("pointermove", (e) => {
+    if (pressStart && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 10) clearTimeout(pressTimer);
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) msgList.addEventListener(ev, () => clearTimeout(pressTimer));
+  msgContainer.addEventListener("scroll", () => clearTimeout(pressTimer), { passive: true });
+  msgList.addEventListener("contextmenu", (e) => {
+    const row = rowOf(e);
+    if (!row) return;
+    const m = state.messages.find((x) => String(x.id) === row.dataset.msgId);
+    if (m && (m.is_mine || B.isStaff)) {
+      e.preventDefault();
+      clearTimeout(pressTimer);
+      openMsgActions(row);
+    }
+  });
+  document.getElementById("msg-act-recall").addEventListener("click", async () => {
+    const m = pickedMsg;
+    closeSheet(msgSheet);
+    if (!m) return;
+    try {
+      const res = await api(`/chat/api/messages/${m.id}/recall/`, { method: "POST", loading: false });
+      replaceMessage(res.message);
+      toast("已收回訊息");
+    } catch (err) { toast(err.message); }
+  });
+  document.getElementById("msg-act-copy").addEventListener("click", () => {
+    const m = pickedMsg;
+    closeSheet(msgSheet);
+    if (m && m.body) navigator.clipboard?.writeText(m.body).then(() => toast("已複製")).catch(() => {});
+  });
+
   document.getElementById("range-font-size").addEventListener("input", (e) => {
     state.settings.font_size = Number(e.target.value);
     applySettings();
@@ -757,5 +1064,7 @@
   // ===== 初始化 =====
   applySettings();
   loadInitialMessages(state.activeGroupId);
-  state.pollTimer = setInterval(pollNewMessages, 4000);
+  state.lastActivity = Date.now();
+  schedulePoll();
+  markOtherGroups({});   // 一進來就標出其他群組的未讀與待回覆的邀請
 })();

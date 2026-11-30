@@ -184,6 +184,48 @@ body.chat-page.is-staging {
   flex-direction: row-reverse;
 }
 
+/* 長按叫出「收回」選單：手機不要跳出系統的選字／圖片選單 */
+.chat-row { -webkit-touch-callout: none; }
+
+/* 已收回的訊息：置中一行灰字；外觀設定勾「不顯示」就整個藏起來 */
+.chat-row.is-recalled { justify-content: center; }
+.chat-recalled {
+  font-size: 12px;
+  color: #d8d5f8;
+  background: rgba(20, 18, 43, 0.5);
+  padding: 3px 12px;
+  border-radius: 999px;
+}
+#chat-list.hide-recalled .chat-row.is-recalled { display: none; }
+
+/* 未讀：群組清單的數字、群組按鈕的紅點 */
+.chat-unread {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ff5a5f;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  vertical-align: 1px;
+}
+.chat-unread.dot { min-width: 8px; width: 8px; height: 8px; padding: 0; line-height: 8px; }
+.chat-room-btn { position: relative; }
+.chat-room-btn.has-new::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff5a5f;
+}
+.chat-invite-item { gap: 6px; }
+
 .chat-avatar {
   width: 34px;
   height: 34px;
@@ -336,6 +378,21 @@ body.chat-page.is-staging {
 .chat-card-btn:hover {
   background: rgba(124, 108, 245, 0.5);
 }
+
+.chat-card-btn.on {
+  background: rgba(46, 204, 113, 0.35);
+}
+
+/* 追劇卡片：在聊天室裡看作品 */
+.chat-drama { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+.chat-drama-cover { width: 96px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: rgba(255, 255, 255, 0.08); }
+.chat-drama-body { min-width: 0; }
+.chat-drama-body h4 { margin: 0 0 4px; font-size: 16px; color: #fff; line-height: 1.35; }
+.chat-drama-alt { margin: 0 0 6px; font-size: 12px; color: #bbb7e6; }
+.chat-drama-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.chat-drama-tags span { padding: 2px 8px; border-radius: 99px; background: rgba(124, 108, 245, 0.25); font-size: 12px; color: #e6e3ff; }
+.chat-drama-acts { grid-column: 1 / -1; display: grid; gap: 8px; }
+.chat-drama-empty { text-align: center; font-size: 13px; color: #b2aee0; padding: 24px 0; }
 
 /* 底部輸入列 */
 .chat-composer {
@@ -600,6 +657,16 @@ body.chat-page.is-staging {
   padding: 8px 14px;
   border-radius: 10px;
   font-weight: 700;
+  cursor: pointer;
+}
+
+.chat-btn-ok {
+  background: rgba(46, 204, 113, 0.25);
+  color: #b8f5cf;
+  border: 1px solid rgba(46, 204, 113, 0.45);
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12px;
   cursor: pointer;
 }
 

@@ -132,6 +132,24 @@ LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "player:home"
 LOGOUT_REDIRECT_URL = "accounts:login"
 
+# 快取：chat 是聊天室「最新訊息編號」（見 chat/live.py），用檔案快取讓 gunicorn 多個工作程序共用；
+# 測試時改用記憶體快取，避免沿用上一次測試留下的編號
+import sys  # noqa: E402
+import tempfile  # noqa: E402
+
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    "chat": (
+        {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "chat-test"}
+        if "test" in sys.argv
+        else {
+            "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+            "LOCATION": os.path.join(tempfile.gettempdir(), "ukiyo-chat-cache"),
+            "OPTIONS": {"MAX_ENTRIES": 2000},
+        }
+    ),
+}
+
 # 登入狀態保留 30 天，App 開啟不必每次重新登入
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
 SESSION_COOKIE_HTTPONLY = True

@@ -49,7 +49,8 @@
   <button class="tab" data-tab="plan" role="tab"{% if "plan" in hidden_tabs %} hidden{% endif %}><i>📅</i><span>行程 <b id="p-count">…</b></span></button>
   <button class="tab" data-tab="drama" role="tab"{% if "drama" in hidden_tabs %} hidden{% endif %}><i>📺</i><span>追劇 <b id="d-count">…</b></span></button>
   <button class="tab" data-tab="gacha" role="tab"{% if "gacha" in hidden_tabs %} hidden{% endif %}><i>🎴</i><span>抽卡 <b id="g-count">…</b></span></button>
-  <a class="tab" href="{% url 'chat:home' %}" style="text-decoration:none;"><i>💬</i><span>聊天</span></a>
+  {# 聊天是另一個頁面：用連結，player.js 的分頁切換會略過它（data-tab 只用在分頁設定與離線模式隱藏） #}
+  <a class="tab tab-link" data-tab="chat" href="{% url 'chat:home' %}"{% if "chat" in hidden_tabs %} hidden{% endif %}><i>💬</i><span>聊天 <b id="c-count" class="c-unread" hidden></b></span></a>
 </nav>
 
 {% if not playlist %}
@@ -448,6 +449,7 @@
       <label class="toggle-row"><span>📅 行程</span><input type="checkbox" data-tab="plan"></label>
       <label class="toggle-row"><span>📺 追劇</span><input type="checkbox" data-tab="drama"></label>
       <label class="toggle-row"><span>🎴 抽卡</span><input type="checkbox" data-tab="gacha"></label>
+      <label class="toggle-row"><span>💬 聊天</span><input type="checkbox" data-tab="chat"></label>
     </div>
     <p class="alert" id="s-error" hidden></p>
   </div>

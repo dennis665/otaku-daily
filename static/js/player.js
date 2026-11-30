@@ -32,6 +32,7 @@
 
   // ---------- 分頁切換 ----------
   document.querySelectorAll('.tab').forEach((tab) => {
+    if (tab.matches('a[href]')) return;   // 💬 聊天是連結（另一個頁面），不參與分頁切換
     tab.addEventListener('click', () => {
       document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === tab));
       document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${tab.dataset.tab}`));
@@ -913,6 +914,26 @@
   const tabBtn = document.querySelector(`.tab[data-tab="${wantTab}"]`);
   if (tabBtn && !tabBtn.hidden && wantTab !== 'music') tabBtn.click();
   applyOfflineMode();
+
+  // 💬 聊天的未讀數（全部群組的未讀＋待回覆的邀請），開 App 與切回前景時更新（間隔至少 30 秒）
+  const chatTab = tabBtnOf('chat');
+  let chatCheckedAt = 0;
+  async function refreshChatUnread() {
+    if (!chatTab || chatTab.hidden || !isOnline() || Date.now() - chatCheckedAt < 30000) return;
+    chatCheckedAt = Date.now();
+    try {
+      const r = await fetch('/chat/api/unread/', { credentials: 'same-origin', loading: false });
+      if (!r.ok) return;
+      const d = await r.json();
+      const n = (d.unread || 0) + (d.invitations || 0);
+      const b = document.getElementById('c-count');
+      b.textContent = n > 99 ? '99+' : n;
+      b.hidden = !n;
+    } catch { /* 背景更新，失敗就算了 */ }
+  }
+  refreshChatUnread();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshChatUnread(); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) { chatCheckedAt = 0; refreshChatUnread(); } });   // 從聊天室按返回回來
 
   // 點通知時 App 已經開著：切到指定分頁，並交給該分頁處理其他參數（例如群組邀請）
   window.handleAppLink = (url) => {
