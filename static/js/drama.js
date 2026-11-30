@@ -219,6 +219,17 @@
   $('d-new').addEventListener('click', () => { onlyNew = !onlyNew; $('d-new').classList.toggle('active', onlyNew); restart(); });
 
   // 首次切到追劇分頁才載入；分頁標籤上的數字在背景先讀
+  // 若網址帶有 ?tab=drama&dq=<作品名>（例如從聊天室分享卡片點進來），自動切到「探索劇庫」並精準篩選該作品
+  const urlDq = new URLSearchParams(location.search).get('dq');
+  if (urlDq) {
+    view = 'explore';
+    label.explore = '';
+    search.value = urlDq;
+    clearBtn.hidden = false;
+    $('d-views').querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x.dataset.view === 'explore'));
+    $('d-tools').hidden = false;
+    search.placeholder = '搜尋整個劇庫（中文、日文、別名都可以）';
+  }
   let started = false;
   const start = () => { if (!started) { started = true; load(); } };
   tab.addEventListener('click', start);

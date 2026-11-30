@@ -246,8 +246,12 @@
     } else if (m.card_type === "video" && c.url) {
       action = `<button type="button" class="chat-card-btn" data-play-video="${esc(c.url)}" data-video-title="${esc(c.title)}">▶ 觀看影片</button>`;
     } else if (c.url) {
-      const target = c.url.startsWith("http") ? ' target="_blank" rel="noopener"' : "";
-      action = `<a class="chat-card-btn" href="${esc(c.url)}"${target}>查看詳情 →</a>`;
+      let href = c.url;
+      if (m.card_type === "drama" && href.includes("tab=drama") && !href.includes("dq=") && c.title) {
+        href = `/?tab=drama&dq=${encodeURIComponent(c.title)}`;
+      }
+      const target = href.startsWith("http") ? ' target="_blank" rel="noopener"' : "";
+      action = `<a class="chat-card-btn" href="${esc(href)}"${target}>查看詳情 →</a>`;
     }
     const cap = m.body ? `<div class="chat-bubble" style="margin-bottom:4px;">${esc(m.body)}</div>` : "";
     return `${cap}<div class="chat-card">${thumb}<div class="chat-card-body"><span class="chat-card-badge">${esc(c.badge || "分享")}</span><div class="chat-card-title">${esc(c.title)}</div>${c.subtitle ? `<div class="chat-card-sub">${esc(c.subtitle)}</div>` : ""}${action}</div></div>`;

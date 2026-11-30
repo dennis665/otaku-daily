@@ -1,4 +1,5 @@
 import json
+import urllib.parse
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
@@ -436,7 +437,7 @@ def api_share_search(request):
                 "title": w.title,
                 "subtitle": f"{w.get_media_type_display()}" + (f"・{w.sort_key[:4]}/{w.sort_key[4:6]}" if len(w.sort_key) >= 6 else ""),
                 "thumb": thumb,
-                "url": f"/?tab=drama#work-{w.source_id or w.id}",
+                "url": f"/?tab=drama&dq={urllib.parse.quote(w.title)}",
                 "badge": "📺 追劇",
             })
     elif ctype in ("music", "video"):
