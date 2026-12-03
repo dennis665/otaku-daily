@@ -6,6 +6,8 @@
     groups: B.groups || [],
     invitations: B.invitations || [],
     rev: 0,
+    rr: 0,        // 已讀版本（ping 比對到不同才重新讀大家的已讀位置）
+    reads: [],    // 其他成員的已讀位置（由小到大），用來算自己的訊息幾人已讀
     activeGroupId: B.activeGroupId,
     createdCount: B.createdCount || 0,
     maxGroups: B.maxGroups || 5,
@@ -298,11 +300,43 @@
         ${m.is_mine ? "" : `<div class="chat-sender">${esc(m.sender_name)}</div>`}
         <div class="chat-bubble-wrap">
           ${contentHtml}
-          <span class="chat-time">${esc(m.time)}</span>
+          <span class="chat-meta">${m.is_mine ? `<span class="chat-read">${readLabel(m.id)}</span>` : ""}<span class="chat-time">${esc(m.time)}</span></span>
         </div>
       </div>
     `;
     return row;
+  }
+
+  // 已讀：其他成員的已讀位置 >= 訊息編號就算讀過（兩人群組只顯示「已讀」，多人顯示人數）
+  function readCount(id) {
+    let lo = 0, hi = state.reads.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (state.reads[mid] >= id) hi = mid; else lo = mid + 1; }
+    return state.reads.length - lo;
+  }
+  function readLabel(id) {
+    const n = readCount(id);
+    if (!n) return "";
+    return state.reads.length === 1 ? "已讀" : `已讀 ${n}`;
+  }
+  // 還有自己的訊息沒被所有人讀過（才需要在已讀版本變動時重新讀）
+  function waitingReads() {
+    const others = state.reads.length;
+    if (!others) return false;
+    for (let i = state.messages.length - 1; i >= 0; i--) {
+      const m = state.messages[i];
+      if (m.is_mine && !m.recalled) return readCount(m.id) < others;
+    }
+    return false;
+  }
+  function setReads(data) {
+    if (Array.isArray(data.reads)) state.reads = data.reads.slice().sort((a, b) => a - b);
+    if (data.rr != null) state.rr = data.rr;
+  }
+  function updateReadMarks() {
+    msgList.querySelectorAll(".chat-row.is-mine .chat-read").forEach((el) => {
+      const t = readLabel(Number(el.closest(".chat-row").dataset.msgId));
+      if (el.textContent !== t) el.textContent = t;
+    });
   }
 
   // 渲染：只有切換群組時整個重畫；新訊息只在最後面加上新的、往上補載只在最前面插入、
@@ -405,6 +439,7 @@
       state.messages = data.messages || [];
       state.pingToken = data.ping_token || null;
       state.rev = data.rev || 0;
+      setReads(data);
       state.lastActivity = Date.now();
       const g = state.groups.find((x) => x.id === groupId);
       if (g) {
@@ -466,8 +501,12 @@
           markOtherGroups(p.latest || {});
           const latest = (p.latest || {})[groupId] || 0;
           const rev = (p.rev || {})[groupId] || 0;
-          // 沒有新訊息、也沒有人收回：到此為止，伺服器完全沒碰資料庫
-          if (!(latest > newestId) && rev === state.rev) return;
+          const rr = (p.rr || {})[groupId] || 0;
+          // 有人讀了訊息：只有自己還有訊息沒被所有人讀過才需要重新讀已讀位置
+          const needReads = rr !== state.rr && waitingReads();
+          if (rr !== state.rr && !needReads) state.rr = rr;
+          // 沒有新訊息、沒有人收回、已讀也不用更新：到此為止，伺服器完全沒碰資料庫
+          if (!(latest > newestId) && rev === state.rev && !needReads) return;
         }
         // 通行證過期（403）或其他錯誤：改走一般 API，順便換一張新的通行證
       }
@@ -490,6 +529,8 @@
       if (m && !m.recalled) replaceMessage({ id: m.id, sender_name: m.sender_name, is_mine: m.is_mine, recalled: true, kind: "recalled", time: m.time, date: m.date });
     }
     if (data.rev != null) state.rev = data.rev;
+    setReads(data);
+    updateReadMarks();
     const existingIds = new Set(state.messages.map((x) => x.id));
     const fresh = (data.messages || []).filter((m) => !existingIds.has(m.id));
     if (!fresh.length) return;

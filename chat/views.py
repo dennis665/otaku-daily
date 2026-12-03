@@ -79,8 +79,13 @@ def _unread_count(group_id, user, last_read_id):
 
 
 def _mark_read(group, user, message_id):
-    if message_id:
-        ChatMember.objects.filter(group=group, user=user, last_read_id__lt=message_id).update(last_read_id=message_id)
+    if message_id and ChatMember.objects.filter(group=group, user=user, last_read_id__lt=message_id).update(last_read_id=message_id):
+        live.note_read(group.id)   # 別人畫面上的「已讀 N」要更新
+
+
+def _reads(group, user):
+    """其他成員的已讀位置（前端用來算自己每則訊息有幾人已讀）"""
+    return sorted(ChatMember.objects.filter(group=group).exclude(user=user).values_list("last_read_id", flat=True))
 
 
 def _serialize_group(g, user, request=None, last_read_id=None):
@@ -463,7 +468,8 @@ def api_messages(request, group_id):
     sticker_map = get_sticker_map()
 
     base_qs = group.messages.select_related("sender")
-    extra = {"ping_token": _ping_token(request.user), "rev": live.recall_rev(group.id)}
+    extra = {"ping_token": _ping_token(request.user), "rev": live.recall_rev(group.id),
+             "rr": live.read_rev(group.id), "reads": _reads(group, request.user)}
 
     since = request.GET.get("recalled_since")
     if since:
@@ -524,7 +530,7 @@ def api_messages(request, group_id):
 def api_ping(request):
     """輕量檢查有沒有新訊息／收回：只驗證通行證、讀快取，閒置時不碰資料庫（見 chat/live.py）
     故意不加 login_required：讀登入 session 本身就要查資料庫；通行證由其他 API 在確認成員資格後發給
-    回傳自己每個群組的最新訊息編號（其他群組有新訊息時群組按鈕亮紅點）與收回版本"""
+    回傳自己每個群組的最新訊息編號（其他群組有新訊息時群組按鈕亮紅點）、收回版本與已讀版本"""
     gids = live.read_token(request.GET.get("t"))
     if gids is None:
         return JsonResponse({"ok": False, "expired": True}, status=403)
@@ -532,6 +538,7 @@ def api_ping(request):
         "ok": True,
         "latest": {str(g): live.latest_id(g) for g in gids},
         "rev": {str(g): live.recall_rev(g) for g in gids},
+        "rr": {str(g): live.read_rev(g) for g in gids},
     })
 
 

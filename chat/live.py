@@ -76,6 +76,22 @@ def note_recall(group_id, ts):
     transaction.on_commit(lambda: _cache().set(_rev_key(group_id), ts, PUSHED_VALUE_TTL))
 
 
+# ---------- 已讀：有人的已讀位置往前移就換一個版本號，前端比對到不同才去讀大家的已讀位置 ----------
+def _read_key(group_id):
+    return f"chat:read:{group_id}"
+
+
+def read_rev(group_id):
+    """快取沒有就回 0（不查資料庫；前端看到不一樣只會多讀一次）"""
+    return _cache().get(_read_key(group_id)) or 0
+
+
+def note_read(group_id):
+    import time
+
+    transaction.on_commit(lambda: _cache().set(_read_key(group_id), round(time.time(), 3), PUSHED_VALUE_TTL))
+
+
 # ---------- 通行證：簽章過的「使用者＋他所在的群組」，ping 不用查資料庫就知道可以回報哪些群組 ----------
 MAX_TOKEN_GROUPS = 50
 

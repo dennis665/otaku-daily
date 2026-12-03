@@ -2,6 +2,8 @@
 {% load static %}
 {% block title %}群組聊天｜Ukiyo{% endblock %}
 {% block body_class %}chat-page{% endblock %}
+{# 鍵盤彈出時整個版面縮小（輸入列跟著往上，不會被鍵盤蓋住） #}
+{% block viewport_extra %}, interactive-widget=resizes-content{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'css/chat.css' %}">{% endblock %}
 {% block content %}
 <div class="chat-shell" id="chat-shell">

@@ -227,6 +227,21 @@ class ChatSecurityAndFeatureTests(TestCase):
         self.client.get(reverse("chat:api_messages", args=[self.group.id]))   # 打開群組＝已讀
         self.assertEqual(self.client.get(reverse("chat:api_unread")).json()["unread"], 0)
 
+    def test_read_receipts(self):
+        msg_id = self.send({"kind": "text", "body": "看得到嗎"}).json()["message"]["id"]
+        d = self.client.get(reverse("chat:api_messages", args=[self.group.id])).json()
+        self.assertEqual(d["reads"], [0])   # 只列其他成員（bob 還沒讀）
+        url = reverse("chat:api_ping") + f"?t={d['ping_token']}"
+        rr = self.client.get(url).json()["rr"][str(self.group.id)]
+        self.client.login(username="bob", password="pw")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.get(reverse("chat:api_messages", args=[self.group.id]))   # bob 打開群組＝已讀
+        with self.assertNumQueries(0):
+            self.assertNotEqual(self.client.get(url).json()["rr"][str(self.group.id)], rr)   # ping 看得到已讀版本變了
+        self.client.login(username="alice", password="pw")
+        d = self.client.get(reverse("chat:api_messages", args=[self.group.id]) + f"?after_id={msg_id}").json()
+        self.assertEqual(d["reads"], [msg_id])
+
     def test_invite_needs_consent(self):
         r = self.client.post(reverse("chat:api_group_invite", args=[self.group.id]),
                              data=json.dumps({"username": "carol"}), content_type="application/json")

@@ -238,11 +238,14 @@
   const launch = window.appLaunchParams || new URLSearchParams(location.search);
   pinWork = launch.get('tab') === 'drama' ? (launch.get('work') || '') : '';
   const urlDq = launch.get('tab') === 'drama' ? launch.get('dq') : '';
-  if (urlDq && !pinWork) {
+  // 分享的作品不一定有追，所以一律在「探索劇庫」裡顯示
+  if (pinWork || urlDq) {
     view = 'explore';
-    label.explore = '';
-    search.value = urlDq;
-    clearBtn.hidden = false;
+    if (!pinWork) {
+      label.explore = '';
+      search.value = urlDq;
+      clearBtn.hidden = false;
+    }
     $('d-views').querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x.dataset.view === 'explore'));
     $('d-tools').hidden = false;
     search.placeholder = '搜尋整個劇庫（中文、日文、別名都可以）';
