@@ -86,6 +86,31 @@ def thumb_bytes(file, width):
     return _images[key]
 
 
+AVATAR_SIZE = 160
+
+
+def avatar_bytes(file):
+    """大頭貼：卡面上方裁成正方形（角色的臉通常在上半部）再縮成 160×160"""
+    key = f"{file}@avatar"
+    if key in _images:
+        _images.move_to_end(key)
+        return _images[key]
+    import io
+
+    from PIL import Image
+    im = Image.open(io.BytesIO(image_bytes(file)))
+    w, h = im.size
+    side = min(w, h)
+    top = min(int(h * 0.06), h - side)
+    im = im.crop(((w - side) // 2, top, (w - side) // 2 + side, top + side)).resize((AVATAR_SIZE, AVATAR_SIZE), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "WEBP", quality=84, method=4)
+    _images[key] = buf.getvalue()
+    while len(_images) > MAX_IMAGES:
+        _images.popitem(last=False)
+    return _images[key]
+
+
 # 卡面重新產生（同一個檔名、內容改了）時加 1，讓手機裡存的舊圖失效、重新讀取
 IMAGE_VERSION = 2
 
@@ -151,6 +176,7 @@ def refund_removed(cards_qs):
         state.stardust += dust
         state.notice = _add_notice(state.notice, f"有卡片下架了，已退還 ✨ {dust} 星塵給你")
         state.save(update_fields=["stardust", "notice"])
+    GachaState.objects.filter(avatar__in=cards_qs).update(avatar=None)   # 用這張當大頭貼的改回預設
     return gain
 
 

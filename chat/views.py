@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.names import display_name
+from gacha.avatar import avatar_map
 from dramas.models import Work
 from planner.models import Itinerary
 from player import events as events_mod
@@ -163,7 +164,7 @@ def _clean_card_data(d):
     return d
 
 
-def _serialize_message(m, user, sticker_map):
+def _serialize_message(m, user, sticker_map, avatars=None):
     sender_name = display_name(m.sender) if m.sender else "已離線會員"
     local_dt = m.created_at.astimezone(TAIPEI)
     sticker_info = sticker_map.get(m.sticker_id) if m.kind == ChatMessage.Kind.STICKER else None
@@ -173,6 +174,7 @@ def _serialize_message(m, user, sticker_map):
             "sender_id": m.sender_id,
             "sender_name": sender_name,
             "sender_initial": (sender_name[:1] or "?").upper(),
+        "sender_avatar": (avatars or {}).get(m.sender_id, ""),
             "is_mine": m.sender_id == user.id,
             "kind": "recalled",
             "recalled": True,
@@ -184,6 +186,7 @@ def _serialize_message(m, user, sticker_map):
         "sender_id": m.sender_id,
         "sender_name": sender_name,
         "sender_initial": (sender_name[:1] or "?").upper(),
+        "sender_avatar": (avatars or {}).get(m.sender_id, ""),
         "is_mine": m.sender_id == user.id,
         "kind": m.kind,
         "body": m.body,
@@ -350,14 +353,17 @@ def api_group_members(request, group_id):
     group = _require_member(group_id, request.user)
     if not group:
         return JsonResponse({"ok": False, "error": "你不是此群組成員"}, status=403)
+    rows = list(group.members.select_related("user").order_by("-is_owner", "joined_at"))
+    avs = avatar_map(m.user_id for m in rows)
     members = [
         {
             "id": m.user_id,
             "username": m.user.username,
             "name": display_name(m.user),
             "is_owner": m.is_owner,
+            "avatar": avs.get(m.user_id, ""),
         }
-        for m in group.members.select_related("user").order_by("-is_owner", "joined_at")
+        for m in rows
     ]
     pending = [
         display_name(inv.invitee)
@@ -486,11 +492,12 @@ def api_messages(request, group_id):
         except ValueError:
             return JsonResponse({"ok": False, "error": "after_id 錯誤"}, status=400)
         msgs = list(base_qs.filter(id__gt=aid).order_by("id")[:50])
+        avs = avatar_map(m.sender_id for m in msgs)
         if msgs:
             _mark_read(group, request.user, msgs[-1].id)
         return JsonResponse({
             "ok": True,
-            "messages": [_serialize_message(m, request.user, sticker_map) for m in msgs],
+            "messages": [_serialize_message(m, request.user, sticker_map, avs) for m in msgs],
             "has_more": None,
             **extra,
         })
@@ -517,10 +524,11 @@ def api_messages(request, group_id):
     has_more = len(rows) > limit
     rows = rows[:limit]
     rows.reverse()  # 依時間由舊到新回傳
+    avs = avatar_map(m.sender_id for m in rows)
 
     return JsonResponse({
         "ok": True,
-        "messages": [_serialize_message(m, request.user, sticker_map) for m in rows],
+        "messages": [_serialize_message(m, request.user, sticker_map, avs) for m in rows],
         "has_more": has_more,
         **extra,
     })

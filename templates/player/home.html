@@ -8,7 +8,7 @@
   {# 帳號選單：點暱稱展開（個人設定、傳檔案、分頁設定、通知、功能介紹、登出）（usermenu.js） #}
   <div class="user">
     <button class="u-btn" id="u-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="u-menu">
-      <span id="u-name" data-name="{{ user.first_name|default:user.username }}">{{ user.first_name|default:user.username }}</span><i aria-hidden="true">▾</i>
+      {% if avatar %}<img class="u-av" src="{{ avatar }}" alt="" width="24" height="24" onerror="this.remove()">{% endif %}<span id="u-name" data-name="{{ user.first_name|default:user.username }}">{{ user.first_name|default:user.username }}</span><i aria-hidden="true">▾</i>
     </button>
     <div class="u-menu" id="u-menu" role="menu" hidden>
       <a class="u-item" role="menuitem" id="u-profile" href="{% url 'accounts:profile' %}">👤 個人設定</a>

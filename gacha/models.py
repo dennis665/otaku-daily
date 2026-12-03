@@ -113,6 +113,8 @@ class GachaState(models.Model):
     title = models.CharField("顯示中的稱號", max_length=60, blank=True)
     showcase = models.JSONField("展示櫃（卡片 id，最多 3 張）", default=list, blank=True)
     special_used = models.JSONField("已用過的限定抽卡（作品編號）", default=list, blank=True)
+    avatar = models.ForeignKey(Card, verbose_name="大頭貼（收藏到的卡片）", null=True, blank=True,
+                               on_delete=models.SET_NULL, related_name="+")   # 見 gacha/avatar.py
 
     class Meta:
         verbose_name = verbose_name_plural = "抽卡狀態"

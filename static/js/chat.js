@@ -272,6 +272,13 @@
     return `${cap}<div class="chat-card">${thumb}<div class="chat-card-body"><span class="chat-card-badge">${esc(c.badge || "分享")}</span><div class="chat-card-title">${esc(c.title)}</div>${c.subtitle ? `<div class="chat-card-sub">${esc(c.subtitle)}</div>` : ""}${action}</div></div>`;
   }
 
+  // 大頭貼：有設定（收藏的卡片）就顯示圖片，沒有就顯示名字第一個字；網址由伺服器組成，仍再過濾一次
+  function avatarHtml(url, initial, cls) {
+    const u = url && /^\/gacha\/img\//.test(url) ? url : "";
+    const img = u ? `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.remove()">` : "";
+    return `<div class="${cls}" aria-hidden="true">${esc(initial || "?")}${img}</div>`;
+  }
+
   function createMessageNode(m) {
     const row = document.createElement("div");
     row.className = "chat-row" + (m.is_mine ? " is-mine" : "");
@@ -295,7 +302,7 @@
     }
 
     row.innerHTML = `
-      ${m.is_mine ? "" : `<div class="chat-avatar" aria-hidden="true">${esc(m.sender_initial)}</div>`}
+      ${m.is_mine ? "" : avatarHtml(m.sender_avatar, m.sender_initial, "chat-avatar")}
       <div class="chat-col">
         ${m.is_mine ? "" : `<div class="chat-sender">${esc(m.sender_name)}</div>`}
         <div class="chat-bubble-wrap">
@@ -907,7 +914,7 @@
       document.getElementById("invite-link-input").value = res.invite_url || "";
       const box = document.getElementById("member-list-box");
       box.innerHTML = res.members
-        .map((m) => `<span class="chat-card-badge">${m.is_owner ? "👑 " : ""}${esc(m.name)}</span>`)
+        .map((m) => `<span class="chat-card-badge chat-member">${avatarHtml(m.avatar, (m.name || "?").slice(0, 1).toUpperCase(), "chat-member-av")}${m.is_owner ? "👑 " : ""}${esc(m.name)}</span>`)
         .join("") + (res.pending || [])
         .map((n) => `<span class="chat-card-badge" style="opacity:.6;">📩 ${esc(n)}（等待回覆）</span>`)
         .join("");

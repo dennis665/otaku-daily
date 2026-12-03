@@ -41,8 +41,13 @@ def register(request):
 @never_cache
 @login_required
 def profile(request):
-    """個人設定頁：設定暱稱（存在 User.first_name）"""
+    """個人設定頁：暱稱（存在 User.first_name）與大頭貼（從收藏到的卡片選，見 gacha/avatar.py）"""
+    from gacha import avatar as gacha_avatar
+
     user = request.user
+    if request.method == "POST" and request.POST.get("section") == "avatar":
+        ok = gacha_avatar.set_avatar(user, request.POST.get("avatar", ""))
+        return redirect(f"{reverse('accounts:profile')}?{'avatar=1' if ok else 'avatar_err=1'}#avatar")
     if request.method == "POST":
         form = ProfileForm(request.POST)
         if form.is_valid():
@@ -51,7 +56,13 @@ def profile(request):
             return redirect(f"{reverse('accounts:profile')}?saved=1")
     else:
         form = ProfileForm(initial={"nickname": user.first_name})
-    return render(request, "accounts/profile.html", {"form": form})
+    state = gacha_avatar.GachaState.objects.filter(user=user).select_related("avatar").first()
+    return render(request, "accounts/profile.html", {
+        "form": form,
+        "avatar": gacha_avatar.file_url(state.avatar.file) if state and state.avatar else "",
+        "avatar_id": state.avatar_id if state else None,
+        "choices": gacha_avatar.owned_choices(user),
+    })
 
 
 def csrf_failure(request, reason=""):

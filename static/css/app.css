@@ -658,3 +658,31 @@ body.offline-mode #guide-open, body.offline-mode .guide-hint { display: none !im
 .wk-enter { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px 20px; border-radius: 999px;
   background: var(--grad); color: #fff; font-weight: 700; font-size: .95rem; box-shadow: 0 6px 18px rgba(0, 0, 0, .45); white-space: nowrap; }
 .wk-city:active .wk-enter { transform: translate(-50%, -50%) scale(.96); }
+
+/* 🖼️ 大頭貼（個人設定選卡；首頁帳號按鈕）見 gacha/avatar.py */
+.av-sec { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
+.av-sec h2 { font-size: 1.05rem; margin: 0 0 10px; }
+.av-now { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.av-now p { margin: 0; font-size: .85rem; color: var(--muted); line-height: 1.55; }
+.av-circle { flex: none; width: 72px; height: 72px; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+  background: linear-gradient(135deg, #6c5ce7, #a29bfe); color: #fff; font-weight: 800; font-size: 1.6rem; border: 2px solid rgba(255, 255, 255, .25); }
+.av-circle img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.av-none { display: flex; align-items: center; gap: 8px; font-size: .9rem; margin: 4px 0 10px; cursor: pointer; }
+.av-work { border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px; background: rgba(255, 255, 255, .03); }
+.av-work summary { cursor: pointer; padding: 10px 12px; font-weight: 700; font-size: .92rem; display: flex; justify-content: space-between; gap: 8px; }
+.av-work summary small { color: var(--muted); font-weight: 400; flex: none; }
+.av-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 10px 12px; }
+.av-card { position: relative; display: block; border-radius: 10px; overflow: hidden; cursor: pointer; border: 2px solid transparent; aspect-ratio: 5 / 7; background: #0d0b1f; }
+.av-card input { position: absolute; opacity: 0; pointer-events: none; }
+.av-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.av-card:has(input:checked) { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(94, 231, 255, .35); }
+.av-card:has(input:checked)::after { content: "✓"; position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--cyan); color: #0b1830; font-weight: 900; font-size: .75rem; display: grid; place-items: center; }
+.av-card input:focus-visible + img { outline: 2px solid var(--cyan); }
+.av-r { position: absolute; left: 3px; bottom: 3px; font-size: .62rem; font-weight: 800; padding: 1px 5px; border-radius: 6px; background: rgba(0, 0, 0, .6); color: #fff; }
+.av-r.r-SR { color: #8fd3ff; } .av-r.r-SSR { color: #ffd34d; } .av-r.r-UR { color: #ff8fd0; } .av-r.r-LR { color: #ffe9a8; background: linear-gradient(135deg, #3a2a00, #000); }
+.av-apply { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 8px); padding-top: 8px; }
+.av-apply .btn { width: 100%; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
+.av-empty { font-size: .9rem; color: var(--muted); line-height: 1.7; }
+.u-av { flex: none; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; margin: -4px 0 -4px -6px; border: 1px solid rgba(255, 255, 255, .3); }
+.av-sec { scroll-margin-top: 56px; }

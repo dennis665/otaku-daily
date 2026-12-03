@@ -107,8 +107,14 @@ def _status_json(user):
 def image(request, file):
     """卡面圖片（卡面庫不公開，由本站代為讀取；只有登入的人看得到）。檔名含內容指紋，內容不會變，可以長期快取"""
     try:
-        # ?w=240：卡背縮圖（卡包清單用，原圖 600×840 約 150KB → 約 15KB）
-        data = cards.thumb_bytes(file, 240) if request.GET.get("w") == "240" and file.startswith("card_backs/") else cards.image_bytes(file)
+        # ?w=240：縮圖（卡包清單、選大頭貼用，原圖 600×840 約 150KB → 約 15KB）；?w=a：正方形大頭貼
+        w = request.GET.get("w")
+        if w == "240":
+            data = cards.thumb_bytes(file, 240)
+        elif w == "a":
+            data = cards.avatar_bytes(file)
+        else:
+            data = cards.image_bytes(file)
     except Exception:
         raise Http404
     res = HttpResponse(data, content_type="image/webp")

@@ -11,6 +11,66 @@
     {% for field in form %}{% include "accounts/_field.html" %}{% endfor %}
     <button class="btn primary" type="submit" data-busy="儲存中…">儲存</button>
   </form>
+
+  {# 大頭貼：從抽卡收藏到的卡片選一張（gacha/avatar.py） #}
+  <section class="av-sec" id="avatar">
+    <h2>🖼️ 大頭貼</h2>
+    {% if request.GET.avatar %}<div class="alert notice">✅ 已套用大頭貼</div>{% endif %}
+    {% if request.GET.avatar_err %}<div class="alert">這張卡不在你的卡冊裡，請重新選一張</div>{% endif %}
+    <div class="av-now">
+      <span class="av-circle" id="av-preview">{% if avatar %}<img src="{{ avatar }}" alt="目前的大頭貼">{% else %}{{ user.first_name|default:user.username|slice:":1"|upper }}{% endif %}</span>
+      <p>從抽卡收藏到的卡片選一張當大頭貼，會顯示在聊天室和首頁右上角的名字旁邊。卡面會取上半部裁成圓形。</p>
+    </div>
+    {% if choices %}
+    <form method="post" class="av-form">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="avatar">
+      <label class="av-none"><input type="radio" name="avatar" value=""{% if not avatar_id %} checked{% endif %}> 不使用大頭貼（顯示名字第一個字）</label>
+      {% for g in choices %}
+      <details class="av-work"{% if forloop.first %} open{% endif %}>
+        <summary>{{ g.title }}<small>{{ g.cards|length }} 張</small></summary>
+        <div class="av-grid">
+          {% for c in g.cards %}
+          <label class="av-card" title="{{ c.name }}">
+            <input type="radio" name="avatar" value="{{ c.id }}"{% if c.id == avatar_id %} checked{% endif %}>
+            <img src="{{ c.thumb }}" alt="{{ c.name }}" loading="lazy" width="240" height="336">
+            <span class="av-r r-{{ c.rarity }}">{{ c.rarity }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </details>
+      {% endfor %}
+      <div class="av-apply"><button class="btn primary" type="submit" data-busy="套用中…">套用大頭貼</button></div>
+    </form>
+    {% else %}
+    <p class="av-empty">還沒有收藏到卡片。到「🎴 抽卡」抽到卡片後，就能在這裡選大頭貼。<br><a href="/?tab=gacha">去抽卡 →</a></p>
+    {% endif %}
+  </section>
   <p class="switch"><a href="{% url 'player:home' %}">← 回首頁</a></p>
 </main>
+{% endblock %}
+{% block scripts %}
+<script>
+  // 選卡時先預覽（按「套用大頭貼」才儲存）；打開的分組裡有已選的卡就展開那一組
+  (() => {
+    const pv = document.getElementById('av-preview');
+    // 套用後回到大頭貼區（背景送出表單時網址的 #avatar 會不見）
+    if (/[?&]avatar(_err)?=/.test(location.search)) document.getElementById('avatar').scrollIntoView();
+    const form = document.querySelector('.av-form');
+    if (!pv || !form) return;
+    const initial = pv.innerHTML;
+    const cur = form.querySelector('.av-card input:checked');
+    if (cur) cur.closest('details').open = true;
+    form.addEventListener('change', (e) => {
+      const card = e.target.closest('.av-card');
+      if (!card) { pv.innerHTML = e.target.value === '' ? '{{ user.first_name|default:user.username|slice:":1"|upper|escapejs }}' : initial; return; }
+      const src = card.querySelector('img').getAttribute('src').replace('&w=240', '&w=a');
+      pv.innerHTML = '';
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = '預覽';
+      pv.append(img);
+    });
+  })();
+</script>
 {% endblock %}

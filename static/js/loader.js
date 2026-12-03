@@ -102,6 +102,9 @@
     const form = e.target;
     e.preventDefault();
     const body = new FormData(form);
+    // 按下的送出按鈕本身的 name/value（一般送出會帶，FormData(form) 不會）
+    const sb = e.submitter;
+    if (sb && sb.name && !body.has(sb.name)) body.append(sb.name, sb.value);
     form.querySelectorAll('button[type=submit]').forEach((btn) => {
       btn.disabled = true;
       if (btn.dataset.busy) btn.textContent = btn.dataset.busy;

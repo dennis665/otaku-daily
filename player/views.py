@@ -14,6 +14,7 @@ from django.views.decorators.cache import cache_control, never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from accounts.names import display_name
+from gacha.avatar import avatar_url
 from notifications.reminders import SCHEDULE_HINT
 
 from .events import fetched_at, get_events
@@ -35,6 +36,7 @@ def home(request):
         "song_aliases": alias_map(),
         "song_owner": is_song_owner(request.user),
         "works": WORKS,
+        "avatar": avatar_url(request.user),   # 帳號按鈕旁的大頭貼（gacha/avatar.py）
     })
 
 
