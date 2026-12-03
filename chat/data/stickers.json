@@ -1,6 +1,67 @@
 {
   "packs": [
     {
+      "id": "chokaguyahime_chibi",
+      "name": "超時空輝耀姬！Q版",
+      "icon": "🌙",
+      "stickers": [
+        {
+          "id": "kaguya6127_yachiyo_wave",
+          "label": "八千代・嗨！",
+          "file": "chat/stickers/kaguya6127_yachiyo_wave.webp",
+          "animated": true
+        },
+        {
+          "id": "kaguya6127_yachiyo_heart",
+          "label": "八千代・愛心",
+          "file": "chat/stickers/kaguya6127_yachiyo_heart.webp",
+          "animated": true
+        },
+        {
+          "id": "kaguya6127_yachiyo_jump",
+          "label": "八千代・好耶！",
+          "file": "chat/stickers/kaguya6127_yachiyo_jump.webp",
+          "animated": true
+        },
+        {
+          "id": "kaguya6127_kaguya_cheer",
+          "label": "輝耀・打Call！",
+          "file": "chat/stickers/kaguya6127_kaguya_cheer.webp",
+          "animated": true
+        },
+        {
+          "id": "kaguya6127_kaguya_wink",
+          "label": "輝耀・沒問題",
+          "file": "chat/stickers/kaguya6127_kaguya_wink.webp",
+          "animated": true
+        },
+        {
+          "id": "kaguya6127_kaguya_pout",
+          "label": "輝耀・哼！",
+          "file": "chat/stickers/kaguya6127_kaguya_pout.webp",
+          "animated": true
+        },
+        {
+          "id": "kaguya6127_iroha_v_keytar",
+          "label": "彩葉・開唱！",
+          "file": "chat/stickers/kaguya6127_iroha_v_keytar.webp",
+          "animated": true
+        },
+        {
+          "id": "kaguya6127_iroha_v_thumb",
+          "label": "彩葉・讚！",
+          "file": "chat/stickers/kaguya6127_iroha_v_thumb.webp",
+          "animated": true
+        },
+        {
+          "id": "kaguya6127_iroha_v_glow",
+          "label": "彩葉・應援！",
+          "file": "chat/stickers/kaguya6127_iroha_v_glow.webp",
+          "animated": true
+        }
+      ]
+    },
+    {
       "id": "ukiyo_star",
       "name": "宅日常・星光動圖",
       "icon": "✨",
