@@ -1,21 +1,9 @@
-"""白底 Q 版影片去背＋切段，輸出每格透明 PNG 母檔（聊天室動態貼圖用）。
-
-用法（在這個資料夾執行，frames/ 是 ffmpeg -vsync 0 拆出的 f0001.png…）：
-  ffmpeg -i 影片.mp4 -vsync 0 frames/f%04d.png
-  SIZE=512 python matte.py frames out <名稱> <開始格> <結束格>   # 每段數分鐘，可多段平行（OMP_NUM_THREADS=3、4 段一起）
-  SIZE=240 python encode.py <名稱>…    # → webp/kaguya6127_<名稱>.webp（每秒 10 格、240px）
-  python review.py 審核.jpg webp/*.webp   # 深色＋洋紅底各畫幾格，檢查破洞與白邊
-需要 pip install "rembg[cpu]"（第一次會下載 isnet-anime 模型約 170MB）；NOML=1 改用純規則（縫隙會殘留白色）。
-超時空輝耀姬 2026-12-04 的分段見同資料夾 jobs.txt（名稱 來源資料夾 開始格 結束格；frames3＝第 3 版影片，多了校服彩葉 3 段）。
+"""超時空輝耀姬 Q 版貼圖：白底影片去背＋切段＋輸出透明動態 WebP。
 
 去背原則（避免銀髮被挖空）：
 1. 背景＝從畫面邊緣連通的「純白」（中性、>=244）。先侵蝕再連通，輪廓線的小縫不會讓背景漏進頭髮。
-2. 被包住的白洞與細縫（髮包圈內、手臂空隙、頭髮與袖子間）：用 isnet-anime 動漫角色遮罩判斷，
-   模型認為不是角色才挖掉（銀髮亮部、白色噴氣、白制服會保留）。
-3. 從背景連過去的淡色區：外圍大多碰到背景或很薄的才是光暈（光點、光芒、光軌），
-   用白底反推透明度與原色；被輪廓包住的、模型確定是角色的（臉、腿）維持實心。
-4. 輪廓外側 7px 內（不穿過輪廓線）的壓縮雜色一律反推，去掉白邊。
-5. 不做頭尾淡入淡出（會留下兩個姿勢疊在一起的殘影），改挑頭尾最像的兩格循環。
+2. 被包住的白洞（髮包圈內、手臂空隙）只在「夠大、跟背景一樣平整中性」時才挖掉。
+3. 背景旁的淡色（輪廓抗鋸齒、光暈、光點）用白底反推透明度與原色（去白邊）。
 """
 import sys, json, glob, os
 import cv2
@@ -36,8 +24,26 @@ def ml_mask(bgr):
     from rembg import new_session, remove
     if _SESSION is None:
         _SESSION = new_session("isnet-anime")
-    m = remove(Image.fromarray(bgr[..., ::-1]), session=_SESSION, only_mask=True)
-    return np.asarray(m, np.float32) / 255
+    # 先裁出角色範圍再判斷：整張 1920×1080 送進模型會被縮到 1024，角色只佔一小塊，
+    # 頭髮與肩膀間的小白縫會被糊成「角色」；裁切後解析度夠，才分得出縫隙是背景
+    h, w = bgr.shape[:2]
+    out = np.zeros((h, w), np.float32)
+    ys, xs = np.nonzero(bgr.min(2) < 236)
+    if len(xs) == 0:
+        return out
+    # 裁成正方形（模型輸入是正方形，長寬比不對會變形、判斷變差），超出畫面的部分補白
+    pad = 32
+    cx, cy = (int(xs.min()) + int(xs.max())) // 2, (int(ys.min()) + int(ys.max())) // 2
+    half = max(int(xs.max()) - int(xs.min()), int(ys.max()) - int(ys.min())) // 2 + pad
+    X0, Y0 = cx - half, cy - half
+    side = 2 * half
+    sq = np.full((side, side, 3), 253, np.uint8)
+    x0, y0, x1, y1 = max(X0, 0), max(Y0, 0), min(X0 + side, w), min(Y0 + side, h)
+    sq[y0 - Y0:y1 - Y0, x0 - X0:x1 - X0] = bgr[y0:y1, x0:x1]
+    m = remove(Image.fromarray(np.ascontiguousarray(sq[..., ::-1])), session=_SESSION, only_mask=True)
+    m = np.asarray(m, np.float32) / 255
+    out[y0:y1, x0:x1] = m[y0 - Y0:y1 - Y0, x0 - X0:x1 - X0]
+    return out
 K = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
 
 
