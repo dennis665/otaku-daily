@@ -58,6 +58,24 @@
           "label": "彩葉・應援！",
           "file": "chat/stickers/kaguya6127_iroha_v_glow.webp",
           "animated": true
+        },
+        {
+          "id": "kaguya6127_iroha_ok",
+          "label": "彩葉・OK！",
+          "file": "chat/stickers/kaguya6127_iroha_ok.webp",
+          "animated": true
+        },
+        {
+          "id": "kaguya6127_iroha_tired",
+          "label": "彩葉・好累…",
+          "file": "chat/stickers/kaguya6127_iroha_tired.webp",
+          "animated": true
+        },
+        {
+          "id": "kaguya6127_iroha_wow",
+          "label": "彩葉・哇！",
+          "file": "chat/stickers/kaguya6127_iroha_wow.webp",
+          "animated": true
         }
       ]
     },

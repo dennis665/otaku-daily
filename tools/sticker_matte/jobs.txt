@@ -1,9 +1,12 @@
-yachiyo_wave 1385 1505
-yachiyo_heart 301 421
-yachiyo_jump 451 571
-kaguya_cheer 572 692
-kaguya_wink 693 813
-kaguya_pout 814 934
-iroha_v_keytar 964 1084
-iroha_v_thumb 1085 1205
-iroha_v_glow 1235 1355
+yachiyo_wave frames 1385 1505
+yachiyo_heart frames 301 421
+yachiyo_jump frames 451 571
+kaguya_cheer frames 572 692
+kaguya_wink frames 693 813
+kaguya_pout frames 814 934
+iroha_v_keytar frames 964 1084
+iroha_v_thumb frames 1085 1205
+iroha_v_glow frames 1235 1355
+iroha_ok frames3 1085 1205
+iroha_tired frames3 1235 1355
+iroha_wow frames3 1535 1656

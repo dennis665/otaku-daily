@@ -2,17 +2,18 @@
 
 用法（在這個資料夾執行，frames/ 是 ffmpeg -vsync 0 拆出的 f0001.png…）：
   ffmpeg -i 影片.mp4 -vsync 0 frames/f%04d.png
-  SIZE=512 python matte.py frames out <名稱> <開始格> <結束格>   # 每段約 1 分鐘以上，可多段平行
+  SIZE=512 python matte.py frames out <名稱> <開始格> <結束格>   # 每段數分鐘，可多段平行（OMP_NUM_THREADS=3、4 段一起）
   SIZE=240 python encode.py <名稱>…    # → webp/kaguya6127_<名稱>.webp（每秒 10 格、240px）
   python review.py 審核.jpg webp/*.webp   # 深色＋洋紅底各畫幾格，檢查破洞與白邊
-超時空輝耀姬 2026-12-04 的分段見同資料夾 jobs.txt。
+需要 pip install "rembg[cpu]"（第一次會下載 isnet-anime 模型約 170MB）；NOML=1 改用純規則（縫隙會殘留白色）。
+超時空輝耀姬 2026-12-04 的分段見同資料夾 jobs.txt（名稱 來源資料夾 開始格 結束格；frames3＝第 3 版影片，多了校服彩葉 3 段）。
 
 去背原則（避免銀髮被挖空）：
 1. 背景＝從畫面邊緣連通的「純白」（中性、>=244）。先侵蝕再連通，輪廓線的小縫不會讓背景漏進頭髮。
-2. 被包住的白洞（髮包圈內、手臂空隙）要夠大、中性純白，且外圍 55% 以上是黑色輪廓線才挖掉
-   （銀髮亮部的邊緣是漸層，不會被當成洞）。
+2. 被包住的白洞與細縫（髮包圈內、手臂空隙、頭髮與袖子間）：用 isnet-anime 動漫角色遮罩判斷，
+   模型認為不是角色才挖掉（銀髮亮部、白色噴氣、白制服會保留）。
 3. 從背景連過去的淡色區：外圍大多碰到背景或很薄的才是光暈（光點、光芒、光軌），
-   用白底反推透明度與原色；被輪廓包住的（臉、腿）和不鮮豔的膚色、淡色愛心維持實心。
+   用白底反推透明度與原色；被輪廓包住的、模型確定是角色的（臉、腿）維持實心。
 4. 輪廓外側 7px 內（不穿過輪廓線）的壓縮雜色一律反推，去掉白邊。
 5. 不做頭尾淡入淡出（會留下兩個姿勢疊在一起的殘影），改挑頭尾最像的兩格循環。
 """
@@ -23,6 +24,20 @@ import numpy as np
 from PIL import Image
 
 W = 253.0
+ML_HOLE = float(os.environ.get("ML_HOLE", 0.5))
+ML_GAP = float(os.environ.get("ML_GAP", 0.6))
+ML_SOLID = float(os.environ.get("ML_SOLID", 0.85))
+_SESSION = None
+
+
+def ml_mask(bgr):
+    """isnet-anime 動漫角色遮罩（rembg），回傳 0～1"""
+    global _SESSION
+    from rembg import new_session, remove
+    if _SESSION is None:
+        _SESSION = new_session("isnet-anime")
+    m = remove(Image.fromarray(bgr[..., ::-1]), session=_SESSION, only_mask=True)
+    return np.asarray(m, np.float32) / 255
 K = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
 
 
@@ -34,7 +49,8 @@ def reach(seed, mask):
     return np.isin(lab, ids)
 
 
-def matte(bgr, dbg=None):
+def matte(bgr, dbg=None, ml=None):
+    """ml：isnet-anime 角色遮罩（0～1，同尺寸）。有給就用它判斷白洞／細縫是不是背景、角色本體維持實心。"""
     im = bgr.astype(np.float32)
     mn = im.min(2)
     sat = im.max(2) - mn
@@ -66,11 +82,41 @@ def matte(bgr, dbg=None):
         dark = float((mn[y0:y1, x0:x1][ring] < 140).mean())
         px = im[y0:y1, x0:x1][m.astype(bool)]
         pmn = px.min(1)
-        if dark >= 0.55 and pmn.mean() >= 247 and (px.max(1) - pmn).mean() <= 4:
+        if ml is not None:
+            ok = float(ml[y0:y1, x0:x1][m.astype(bool)].mean()) < ML_HOLE and pmn.mean() >= 245
+        else:
+            ok = dark >= 0.55 and pmn.mean() >= 247 and (px.max(1) - pmn).mean() <= 4
+        if ok:
             keep[i] = True
             holes.append((int(x), int(y), int(area), round(dark, 2)))
     bg = keep[lab]
     bg = cv2.dilate(bg.astype(np.uint8), K(2)).astype(bool) & cand
+
+    # 1b) 細縫：頭髮與袖子之間、髮束之間露出的背景只有幾 px 寬，侵蝕後就消失，
+    #     上面找不到。改用沒侵蝕的白區再找一次：兩側大多貼著輪廓線、純白中性才挖掉
+    #     （銀髮亮部邊緣是漸層，貼不到深色線）
+    # 有 AI 遮罩把關時放寬顏色（壓縮讓縫隙稍微偏灰或帶色偏）
+    cand2 = ((mn >= 236) & (sat <= 14)) if ml is not None else cand
+    n2, lab2, st2, _ = cv2.connectedComponentsWithStats((cand2 & ~bg).astype(np.uint8), connectivity=4)
+    gaps = np.zeros(n2, bool)
+    for i in range(1, n2):
+        x, y, bw, bh, area = st2[i]
+        if area < int(os.environ.get("GAPMIN", 30 if ml is not None else 40)):
+            continue
+        x0, y0, x1, y1 = max(x - 8, 0), max(y - 8, 0), min(x + bw + 8, w), min(y + bh + 8, h)
+        m = (lab2[y0:y1, x0:x1] == i).astype(np.uint8)
+        ring = cv2.dilate(m, K(4)).astype(bool) & ~cv2.dilate(m, K(1)).astype(bool)
+        dark = float((mn[y0:y1, x0:x1][ring] < 170).mean())
+        px = im[y0:y1, x0:x1][m.astype(bool)]
+        pmn = px.min(1)
+        if ml is not None:
+            ok = float(ml[y0:y1, x0:x1][m.astype(bool)].mean()) < ML_GAP and pmn.mean() >= 240
+        else:
+            ok = dark >= float(os.environ.get("GAPDARK", 0.45)) and pmn.mean() >= 247 and (px.max(1) - pmn).mean() <= 4
+        if ok:
+            gaps[i] = True
+            holes.append((int(x), int(y), int(area), round(dark, 2), "gap"))
+    bg |= gaps[lab2]
 
     # 2) 淡色區：從背景往外，經過「亮的」像素連通（同樣先侵蝕防漏）
     light = mn > 150
@@ -98,6 +144,9 @@ def matte(bgr, dbg=None):
         # 光暈裡較深、不鮮豔的顏色（膚色、淡色愛心：亮度 < 225 且鮮豔度 < 50）離背景超過 7px 就當實心：
         # 輪廓線很淡的腿會跟旁邊光暈連成一片，不能整片變半透明
         soft &= near | (mn >= float(os.environ.get("SKIN", 225))) | (sat >= float(os.environ.get("SKINSAT", 50)))
+        if ml is not None:
+            # 模型很確定是角色的地方（臉、腿、白色噴氣）離背景超過 7px 就維持實心
+            soft &= near | (ml < ML_SOLID)
     # 背景周圍 3px 的過渡帶（輪廓抗鋸齒）一律反推
     band = cv2.dilate(bg.astype(np.uint8), K(3)).astype(bool)
     unmix = (soft | band) & ~bg
@@ -152,7 +201,8 @@ def main():
     hole_log = []
     for k in use:
         dbg = {}
-        fg, al = matte(cv2.imread(f"{src_dir}/f{k:04d}.png"), dbg)
+        fr = cv2.imread(f"{src_dir}/f{k:04d}.png")
+        fg, al = matte(fr, dbg, None if os.environ.get("NOML") else ml_mask(fr))
         hole_log.append(len(dbg["holes"]))
         rgba.append(np.dstack([fg[..., ::-1], al * 255]).astype(np.float32))
     print(name, "holes per frame", hole_log)
