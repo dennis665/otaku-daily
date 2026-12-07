@@ -1,9 +1,9 @@
 """
 使用者自訂的定時提醒（Reminder）：由 /notify/tick/ 跟行程提醒一起檢查。
 
-外部排程（cron-job.org）只在台灣 08:00～22:50 每 10 分鐘叫醒網站（見 reminders.py），所以：
+外部排程（cron-job.org）只在台灣 08:00～22:59 每分鐘叫醒網站（見 reminders.py），所以：
 - 可以設定的時間限制在 EARLIEST～LATEST
-- 預定時間前 5 分鐘（檢查間隔的一半）起就可以發，誤差約前後 5 分鐘
+- 預定時間前 30 秒（檢查間隔的一半）起就可以發，誤差約 1 分鐘內
 - 錯過（例如網站沒叫醒）超過 LATE_LIMIT 就不補發，避免很久以後才收到
 """
 import logging
@@ -19,12 +19,12 @@ from .reminders import INTERVAL
 logger = logging.getLogger(__name__)
 
 EARLIEST = time(8, 0)
-LATEST = time(22, 50)
+LATEST = time(22, 59)
 LATE_LIMIT = timedelta(minutes=60)
 MAX_PER_USER = 20
 
-HINT = (f"提醒時間可設定 {EARLIEST:%H:%M}～{LATEST:%H:%M}（網站在這段時間每 10 分鐘檢查一次），"
-        "實際收到時間可能提早或延後約 5 分鐘；手機省電或離線時會等連上網路才收到。")
+HINT = (f"提醒時間可設定 {EARLIEST:%H:%M}～{LATEST:%H:%M}（網站在這段時間每分鐘檢查一次），"
+        "誤差約 1 分鐘內；手機省電或離線時會等連上網路才收到。")
 
 
 def _scheduled(reminder, day):

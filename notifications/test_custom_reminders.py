@@ -35,7 +35,7 @@ class CustomReminderTests(TestCase):
     @mock.patch("notifications.push.webpush")
     def test_daily_sent_once_with_message_or_name(self, webpush):
         self.make(message="記得飯後吃")
-        self.make(name="追新番", time=time(21, 3))
+        self.make(name="追新番", time=time(21, 0))
         now = tpe(2026, 11, 5, 21, 0)
         self.assertEqual(send_due_custom(now), 2)
         bodies = sorted(json.loads(c.kwargs["data"])["body"] for c in webpush.call_args_list)
@@ -49,10 +49,10 @@ class CustomReminderTests(TestCase):
     @mock.patch("notifications.push.webpush")
     def test_window_early_and_late(self, webpush):
         self.make(time=time(10, 0))
-        self.assertEqual(send_due_custom(tpe(2026, 11, 5, 9, 50)), 0)   # 還早
-        self.assertEqual(send_due_custom(tpe(2026, 11, 5, 9, 55)), 1)   # 提前 5 分鐘內可以發
+        self.assertEqual(send_due_custom(tpe(2026, 11, 5, 9, 59)), 0)   # 還早
+        self.assertEqual(send_due_custom(tpe(2026, 11, 5, 9, 59) + timedelta(seconds=30)), 1)   # 提前 30 秒內可以發
         self.make(name="晚了", time=time(8, 0))
-        self.assertEqual(send_due_custom(tpe(2026, 11, 5, 9, 55)), 0)   # 錯過超過 60 分鐘不補發
+        self.assertEqual(send_due_custom(tpe(2026, 11, 5, 9, 59)), 0)   # 錯過超過 60 分鐘不補發
 
     @mock.patch("notifications.push.webpush")
     def test_weekly_only_on_chosen_days(self, webpush):
@@ -83,10 +83,26 @@ class CustomReminderTests(TestCase):
         self.assertEqual(r.schedule_text(), "2026/11/6（五）10:00・一次")
 
     @mock.patch("notifications.push.webpush")
-    def test_tick_includes_custom(self, webpush):
-        res = self.client.post("/notify/tick/", secure=True).json()
-        self.assertTrue(res["ok"])
-        self.assertIn("custom", res)
+    def test_tick_skips_database_until_something_is_due(self, webpush):
+        def tick(at):
+            with mock.patch("django.utils.timezone.now", return_value=at):
+                return self.client.post("/notify/tick/", secure=True).json()
+
+        self.make(time=time(21, 0))   # 建立時清掉快取
+        self.assertEqual(tick(tpe(2026, 11, 5, 20, 0)), {"ok": True, "db": False})   # 第一次算出下一個是 21:00
+        with self.assertNumQueries(0):
+            self.assertEqual(tick(tpe(2026, 11, 5, 20, 58)), {"ok": True, "db": False})   # 之後不查資料庫
+        res = tick(tpe(2026, 11, 5, 21, 0))
+        self.assertEqual((res["db"], res["custom"]), (True, 1))
+        self.assertEqual(webpush.call_count, 1)
+        self.assertEqual(tick(tpe(2026, 11, 5, 21, 1))["db"], False)   # 發完重新算成隔天 21:00
+        # 新增一個馬上要到的提醒 → 快取被清掉，下一次檢查就會發
+        r = Reminder.objects.create(user=self.alice, name="臨時", time=time(21, 10))
+        Reminder.objects.filter(pk=r.pk).update(updated_at=LONG_AGO)
+        Reminder.objects.get(pk=r.pk).save(update_fields=["name"])   # 一般存檔會觸發清快取（update() 不會）
+        Reminder.objects.filter(pk=r.pk).update(updated_at=LONG_AGO)
+        res = tick(tpe(2026, 11, 5, 21, 10))
+        self.assertEqual((res["db"], res["custom"]), (True, 1))
 
     def test_schedule_text(self):
         self.assertEqual(Reminder(time=time(8, 5)).schedule_text(), "每天 08:05")
@@ -150,7 +166,7 @@ class CustomReminderTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "請輸入項目名稱")
         self.assertContains(res, "每週提醒至少要選一天")
-        self.assertContains(res, "時間要在 08:00～22:50 之間")
+        self.assertContains(res, "時間要在 08:00～22:59 之間")
         self.assertFalse(Reminder.objects.exists())
 
     def test_cannot_touch_others(self):

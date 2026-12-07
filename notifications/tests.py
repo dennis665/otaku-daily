@@ -35,11 +35,11 @@ class NotifyTests(TestCase):
 
     # ---------- 檢查時間範圍 ----------
     def test_send_until_daytime_and_night(self):
-        self.assertEqual(send_until(tpe(2026, 11, 5, 10, 0)), tpe(2026, 11, 5, 10, 5))
+        self.assertEqual(send_until(tpe(2026, 11, 5, 10, 0)), tpe(2026, 11, 5, 10, 0) + timedelta(seconds=30))
         # 22:00 最後一次 → 發到隔天 08:00
         self.assertEqual(send_until(tpe(2026, 11, 5, 22, 0)), tpe(2026, 11, 6, 8, 0))
-        self.assertEqual(send_until(tpe(2026, 11, 5, 21, 55)), tpe(2026, 11, 6, 8, 0))   # 排程稍微提早也算最後一次
-        self.assertEqual(send_until(tpe(2026, 11, 5, 21, 50)), tpe(2026, 11, 5, 21, 55))   # 21:50 還不是最後一次
+        self.assertEqual(send_until(tpe(2026, 11, 5, 21, 59) + timedelta(seconds=30)), tpe(2026, 11, 6, 8, 0))   # 排程稍微提早也算最後一次
+        self.assertEqual(send_until(tpe(2026, 11, 5, 21, 59)), tpe(2026, 11, 5, 21, 59) + timedelta(seconds=30))   # 21:59 還不是最後一次
         # 凌晨被叫醒（例如手動執行）→ 發到當天 08:00
         self.assertEqual(send_until(tpe(2026, 11, 6, 3, 0)), tpe(2026, 11, 6, 8, 0))
 
@@ -47,7 +47,7 @@ class NotifyTests(TestCase):
     @mock.patch("notifications.push.webpush")
     def test_reminder_sent_once_to_group_members_without_interest(self, webpush):
         now = tpe(2026, 11, 5, 10, 0)
-        it = Itinerary.objects.create(creator=self.alice, title="吃拉麵", date_time=now + timedelta(minutes=65), notify_minutes_before=60, location="西門")
+        it = Itinerary.objects.create(creator=self.alice, title="吃拉麵", date_time=now + timedelta(minutes=60), notify_minutes_before=60, location="西門")
         g = Group.objects.create(name="群", created_by=self.alice)
         GroupMember.objects.create(group=g, user=self.alice)
         GroupMember.objects.create(group=g, user=self.bob)
@@ -119,4 +119,4 @@ class NotifyTests(TestCase):
     def test_tick_endpoint_no_login_needed(self, webpush):
         res = self.client.post("/notify/tick/", secure=True)
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.json()["reminders"], 0)
+        self.assertTrue(res.json()["ok"])
