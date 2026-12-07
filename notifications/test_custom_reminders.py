@@ -162,11 +162,11 @@ class CustomReminderTests(TestCase):
 
     def test_validation(self):
         self.client.force_login(self.alice)
-        res = self.post({"op": "save", "name": "", "repeat": "weekly", "time": "07:00"})
+        res = self.post({"op": "save", "name": "", "repeat": "weekly", "time": "06:30"})
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "請輸入項目名稱")
         self.assertContains(res, "每週提醒至少要選一天")
-        self.assertContains(res, "時間要在 08:00～22:59 之間")
+        self.assertContains(res, "時間要在 07:00～22:59 之間")
         self.assertFalse(Reminder.objects.exists())
 
     def test_cannot_touch_others(self):

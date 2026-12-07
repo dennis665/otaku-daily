@@ -36,12 +36,12 @@ class NotifyTests(TestCase):
     # ---------- 檢查時間範圍 ----------
     def test_send_until_daytime_and_night(self):
         self.assertEqual(send_until(tpe(2026, 11, 5, 10, 0)), tpe(2026, 11, 5, 10, 0) + timedelta(seconds=30))
-        # 22:00 最後一次 → 發到隔天 08:00
-        self.assertEqual(send_until(tpe(2026, 11, 5, 22, 0)), tpe(2026, 11, 6, 8, 0))
-        self.assertEqual(send_until(tpe(2026, 11, 5, 21, 59) + timedelta(seconds=30)), tpe(2026, 11, 6, 8, 0))   # 排程稍微提早也算最後一次
+        # 22:00 最後一次 → 發到隔天 07:00
+        self.assertEqual(send_until(tpe(2026, 11, 5, 22, 0)), tpe(2026, 11, 6, 7, 0))
+        self.assertEqual(send_until(tpe(2026, 11, 5, 21, 59) + timedelta(seconds=30)), tpe(2026, 11, 6, 7, 0))   # 排程稍微提早也算最後一次
         self.assertEqual(send_until(tpe(2026, 11, 5, 21, 59)), tpe(2026, 11, 5, 21, 59) + timedelta(seconds=30))   # 21:59 還不是最後一次
-        # 凌晨被叫醒（例如手動執行）→ 發到當天 08:00
-        self.assertEqual(send_until(tpe(2026, 11, 6, 3, 0)), tpe(2026, 11, 6, 8, 0))
+        # 凌晨被叫醒（例如手動執行）→ 發到當天 07:00
+        self.assertEqual(send_until(tpe(2026, 11, 6, 3, 0)), tpe(2026, 11, 6, 7, 0))
 
     # ---------- 行程提醒 ----------
     @mock.patch("notifications.push.webpush")
@@ -73,9 +73,9 @@ class NotifyTests(TestCase):
 
     @mock.patch("notifications.push.webpush")
     def test_night_reminder_sent_at_22(self, webpush):
-        it = Itinerary.objects.create(creator=self.alice, title="早上展覽", date_time=tpe(2026, 11, 6, 9, 0), notify_minutes_before=60)
+        it = Itinerary.objects.create(creator=self.alice, title="早上展覽", date_time=tpe(2026, 11, 6, 7, 30), notify_minutes_before=60)
         self.subscribe(self.alice)
-        self.assertEqual(send_due_reminders(tpe(2026, 11, 5, 22, 0)), 1)   # 提醒時間 08:00 → 22:00 先發
+        self.assertEqual(send_due_reminders(tpe(2026, 11, 5, 22, 0)), 1)   # 提醒時間 06:30（第一次檢查 07:00 之前）→ 22:00 先發
 
     @mock.patch("notifications.push.webpush")
     def test_expired_subscription_is_deleted(self, webpush):
