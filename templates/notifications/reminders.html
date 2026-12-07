@@ -13,10 +13,10 @@
   {% if items %}
   <ul class="rm-list">
     {% for r in items %}
-    <li class="rm-item{% if not r.enabled %} off{% endif %}{% if editing and editing.pk == r.pk %} editing{% endif %}">
+    <li class="rm-item{% if not r.enabled or r.is_done %} off{% endif %}{% if editing and editing.pk == r.pk %} editing{% endif %}">
       <div class="rm-main">
         <b>{{ r.name }}</b>
-        <span class="rm-when">{{ r.schedule_text }}{% if not r.enabled %}・已停用{% endif %}</span>
+        <span class="rm-when">{{ r.schedule_text }}{% if r.is_done %}・已發送{% elif not r.enabled %}・已停用{% endif %}</span>
         {% if r.message %}<small>💬 {{ r.message }}</small>{% endif %}
       </div>
       <div class="rm-ops">
@@ -32,7 +32,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="rm-empty">還沒有提醒。在下面新增一個，例如每天 21:00「記得吃藥」，或每週三、六 20:00「追新番」。</p>
+  <p class="rm-empty">還沒有提醒。在下面新增一個，例如每天 21:00「記得吃藥」、每週三、六 20:00「追新番」，或只提醒一次的「12/20 10:00 漫博開賣」。</p>
   {% endif %}
 
   {# 新增／修改 #}
@@ -55,6 +55,7 @@
         <div class="rm-daybox">{% for cb in form.days %}<label>{{ cb.tag }}<b>{{ cb.choice_label|slice:"1:" }}</b></label>{% endfor %}</div>
         {% if form.days.errors %}<em class="err">{{ form.days.errors|join:"、" }}</em>{% endif %}
       </div>
+      <div class="rm-date" id="rm-date">{% include "accounts/_field.html" with field=form.date %}</div>
       {% include "accounts/_field.html" with field=form.time %}
       {% include "accounts/_field.html" with field=form.message %}
       <label class="rm-check">{{ form.enabled }} 啟用這個提醒</label>
@@ -70,11 +71,13 @@
 {% block scripts %}
 <script>
   (() => {
-    // 選「每天」時隱藏星期幾
+    // 每週才顯示星期幾，一次才顯示日期
     const days = document.getElementById('rm-days');
+    const date = document.getElementById('rm-date');
     const sync = () => {
       const v = document.querySelector('input[name="repeat"]:checked');
       if (days) days.hidden = !v || v.value !== 'weekly';
+      if (date) date.hidden = !v || v.value !== 'once';
     };
     document.querySelectorAll('input[name="repeat"]').forEach((el) => el.addEventListener('change', sync));
     sync();

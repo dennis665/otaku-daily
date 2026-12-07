@@ -34,9 +34,9 @@ class PushSubscription(models.Model):
 
 
 class Reminder(models.Model):
-    """使用者自訂的定時提醒：每天或每週幾的固定時間推播（發送見 notifications/schedule.py）"""
-    DAILY, WEEKLY = "daily", "weekly"
-    REPEAT_CHOICES = [(DAILY, "每天"), (WEEKLY, "每週")]
+    """使用者自訂的定時提醒：每天、每週幾或指定某一天（一次性）的固定時間推播（發送見 notifications/schedule.py）"""
+    DAILY, WEEKLY, ONCE = "daily", "weekly", "once"
+    REPEAT_CHOICES = [(DAILY, "每天"), (WEEKLY, "每週"), (ONCE, "一次")]
     WEEKDAY_NAMES = "一二三四五六日"   # 第 0 位＝星期一，跟 date.weekday() 一致
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reminders")
@@ -44,6 +44,7 @@ class Reminder(models.Model):
     message = models.CharField("通知訊息", max_length=200, blank=True)   # 沒填就用項目名稱
     repeat = models.CharField("重複", max_length=10, choices=REPEAT_CHOICES, default=DAILY)
     weekdays = models.PositiveSmallIntegerField("星期", default=0)      # 每週：位元 0＝星期一 … 位元 6＝星期日
+    date = models.DateField("日期", null=True, blank=True)               # 一次性提醒的日期
     time = models.TimeField("時間")                                      # 台灣時間
     enabled = models.BooleanField("啟用", default=True)
     last_sent_for = models.DateField(null=True, blank=True)             # 已經發過哪一天的提醒（避免重複發）
@@ -61,12 +62,22 @@ class Reminder(models.Model):
         return [i for i in range(7) if self.weekdays & (1 << i)]
 
     def runs_on(self, day):
+        if self.repeat == self.ONCE:
+            return day == self.date
         return self.repeat == self.DAILY or bool(self.weekdays & (1 << day.weekday()))
+
+    @property
+    def is_done(self):
+        """一次性提醒已經發過了"""
+        return self.repeat == self.ONCE and self.last_sent_for is not None and self.date is not None and self.last_sent_for >= self.date
 
     def schedule_text(self):
         when = f"{self.time:%H:%M}"
         if self.repeat == self.DAILY:
             return f"每天 {when}"
+        if self.repeat == self.ONCE:
+            d = self.date
+            return f"{d.year}/{d.month}/{d.day}（{self.WEEKDAY_NAMES[d.weekday()]}）{when}・一次" if d else f"一次 {when}"
         days = self.weekday_list()
         if days == [0, 1, 2, 3, 4]:
             label = "個平日"

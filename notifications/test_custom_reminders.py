@@ -1,11 +1,12 @@
 """定時提醒（Reminder）：到期判斷、設定頁"""
 import json
-from datetime import datetime, time
+from datetime import date, datetime, time, timedelta
 from unittest import mock
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
 from django.test import TestCase
+from django.utils import timezone
 
 from .models import PushSubscription, Reminder
 from .schedule import send_due_custom
@@ -72,6 +73,16 @@ class CustomReminderTests(TestCase):
         self.assertEqual(send_due_custom(tpe(2026, 11, 6, 21, 0)), 1)   # 隔天開始照常
 
     @mock.patch("notifications.push.webpush")
+    def test_once_only_on_that_date(self, webpush):
+        r = self.make(name="漫博開賣", repeat=Reminder.ONCE, date=date(2026, 11, 6), time=time(10, 0))
+        self.assertEqual(send_due_custom(tpe(2026, 11, 5, 10, 0)), 0)   # 前一天不發
+        self.assertEqual(send_due_custom(tpe(2026, 11, 6, 10, 0)), 1)
+        r.refresh_from_db()
+        self.assertTrue(r.is_done)
+        self.assertEqual(send_due_custom(tpe(2026, 11, 7, 10, 0)), 0)   # 之後不再發
+        self.assertEqual(r.schedule_text(), "2026/11/6（五）10:00・一次")
+
+    @mock.patch("notifications.push.webpush")
     def test_tick_includes_custom(self, webpush):
         res = self.client.post("/notify/tick/", secure=True).json()
         self.assertTrue(res["ok"])
@@ -113,6 +124,25 @@ class CustomReminderTests(TestCase):
         # 刪除
         self.post({"op": "delete", "id": r.pk})
         self.assertFalse(Reminder.objects.exists())
+
+    def test_create_once_and_validation(self):
+        self.client.force_login(self.alice)
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        res = self.post({"op": "save", "name": "看展", "repeat": "once", "date": f"{tomorrow:%Y-%m-%d}", "time": "10:00", "enabled": "on"})
+        self.assertEqual(res.status_code, 302)
+        r = Reminder.objects.get(user=self.alice)
+        self.assertEqual((r.repeat, r.date, r.weekdays), ("once", tomorrow, 0))
+        # 沒選日期、日期已過
+        res = self.post({"op": "save", "name": "x", "repeat": "once", "time": "10:00"})
+        self.assertContains(res, "一次性提醒要選日期")
+        yesterday = timezone.localdate() - timedelta(days=1)
+        res = self.post({"op": "save", "name": "x", "repeat": "once", "date": f"{yesterday:%Y-%m-%d}", "time": "10:00"})
+        self.assertContains(res, "這個時間已經過了")
+        # 改成每天：日期清掉
+        self.post({"op": "save", "name": "看展", "repeat": "daily", "date": f"{tomorrow:%Y-%m-%d}", "time": "10:00", "enabled": "on"}, f"/notify/reminders/?edit={r.pk}")
+        r.refresh_from_db()
+        self.assertIsNone(r.date)
+        self.assertEqual(Reminder.objects.count(), 1)
 
     def test_validation(self):
         self.client.force_login(self.alice)

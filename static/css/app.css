@@ -706,7 +706,7 @@ body.offline-mode #guide-open, body.offline-mode .guide-hint { display: none !im
 .rm-switch.on i { left: 22px; }
 .rm-empty { color: var(--muted); font-size: .9rem; line-height: 1.6; }
 .rm-form-sec { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); scroll-margin-top: 56px; }
-.rm-days[hidden] { display: none; }
+.rm-days[hidden], .rm-date[hidden] { display: none; }
 .rm-seg, .rm-daybox { display: flex; flex-wrap: wrap; gap: 6px; }
 .rm-seg label, .rm-daybox label { position: relative; cursor: pointer; }
 .rm-seg input, .rm-daybox input { position: absolute; opacity: 0; pointer-events: none; }
