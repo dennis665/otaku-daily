@@ -40,7 +40,7 @@
 
   <nav class="gd-toc" aria-label="目錄">
     <a href="#start">🚀 開始使用</a><a href="#music">🎵 音樂</a><a href="#songreq">🙋 投稿歌曲</a><a href="#video">🎬 影片</a><a href="#works">✨ AI創作</a><a href="#events">🎪 活動</a>
-    <a href="#plan">📅 行程</a><a href="#drama">📺 追劇</a><a href="#gacha">🎴 抽卡</a><a href="#wheel">🎡 轉盤</a><a href="#chat">💬 聊天</a><a href="#transfer">📲 傳檔案</a><a href="#more">👤 設定與通知</a>
+    <a href="#plan">📅 行程</a><a href="#drama">📺 追劇</a><a href="#gacha">🎴 抽卡</a><a href="#wheel">🎡 轉盤</a><a href="#chat">💬 聊天</a><a href="#transfer">📲 傳檔案</a><a href="#reminders">⏰ 定時提醒</a><a href="#more">👤 設定與通知</a>
   </nav>
 
   <section class="gd-sec" id="start">
@@ -247,9 +247,27 @@
     <p class="gd-tip">檔案是兩台裝置直接傳，不會上傳到伺服器。一次最多 10 個檔案、共 500 MB（傳到 iPhone 每個檔案最多 200 MB）。兩台最好連同一個 Wi-Fi；傳送時不要關螢幕或切到別的 App，否則會中斷。收到的檔案只在當下的畫面，關掉 App 前記得儲存。</p>
   </section>
 
+  <section class="gd-sec" id="reminders">
+    <h2>⏰ 定時提醒</h2>
+    <p>自己設定要在什麼時間收到通知，例如每天晚上提醒吃藥、每週三和週六提醒追新番，或某一天提醒漫博開賣。從右上角自己的名字 →「⏰ 定時提醒」進入。</p>
+    <div class="gd-media">
+      <figure class="vid"><video src="{{ m }}v-reminders.mp4?v={{ v }}" poster="{{ m }}p-reminders.webp?v={{ v }}" controls muted playsinline preload="none"></video><figcaption>新增一次性提醒、停用提醒</figcaption></figure>
+      <figure><img src="{{ m }}s-reminders.webp?v={{ v }}" alt="我的定時提醒" loading="lazy"><figcaption>我的提醒</figcaption></figure>
+      <figure><img src="{{ m }}s-reminders-new.webp?v={{ v }}" alt="新增提醒" loading="lazy"><figcaption>新增提醒</figcaption></figure>
+    </div>
+    <h3>怎麼用</h3>
+    <ul>
+      <li><b>重複方式</b>：「每天」、「每週」（可以複選星期幾），或「一次」（選日期，只提醒那一天）。</li>
+      <li><b>通知訊息</b>：收到通知時顯示的文字，沒填就顯示項目名稱。</li>
+      <li><b>開關</b>：按左邊的開關可以暫時停用或重新啟用，設定都會保留；「編輯」可以改時間和內容，「📨 試發」會馬上送一則看看收不收得到。</li>
+      <li>一次性的提醒發出後會標示「已發送」，想再用就按「編輯」改日期。每人最多 20 個提醒。</li>
+    </ul>
+    <p class="gd-tip">🕗 提醒時間可設定 08:00～22:59，網站在這段時間每分鐘檢查一次，誤差約 1 分鐘內；手機省電或沒網路時，會等連上網路才收到。記得先開啟「🔔 通知設定」。</p>
+  </section>
+
   <section class="gd-sec" id="more">
     <h2>👤 設定與通知</h2>
-    <p>點右上角自己的名字會打開帳號選單，裡面有個人設定、傳檔案、分頁設定、通知設定、功能介紹和登出。</p>
+    <p>點右上角自己的名字會打開帳號選單，裡面有個人設定、群組聊天、傳檔案、分頁設定、通知設定、定時提醒、功能介紹和登出。</p>
     <div class="gd-media">
       <figure><img src="{{ m }}s-usermenu.webp?v={{ v }}" alt="帳號選單" loading="lazy"><figcaption>帳號選單</figcaption></figure>
       <figure><img src="{{ m }}s-settings.webp?v={{ v }}" alt="分頁設定" loading="lazy"><figcaption>🧩 分頁設定</figcaption></figure>
@@ -259,7 +277,7 @@
       <li><b>👤 個人設定</b>：設定暱稱，設定後頁首、行程、群組和通知都會用暱稱取代帳號顯示（留空就顯示帳號）。</li>
       <li><b>🖼️ 大頭貼</b>：在個人設定從抽卡收藏到的卡片選一張，按「套用大頭貼」後會顯示在首頁右上角和聊天室（卡面取上半部裁成圓形）；抽到新卡就有更多選擇。</li>
       <li><b>🧩 分頁設定</b>：選擇要顯示哪些分頁，關掉的分頁資料都會保留，隨時可以再打開。</li>
-      <li><b>🔔 通知</b>：開啟後會收到行程提醒、新作品上架、活動送券等推播；可以按「📨 傳送測試通知」確認收得到，換手機要在新手機上再開一次。</li>
+      <li><b>🔔 通知</b>：開啟後會收到行程提醒、新作品上架、活動送券等推播；可以按「📨 傳送測試通知」確認收得到，換手機要在新手機上再開一次。想在固定時間收到自己設定的提醒，用帳號選單的「⏰ 定時提醒」。</li>
       <li><b>自動更新</b>：網站有新版本時會自動重新整理（播放或填表單時會先提示，不會打斷你）。</li>
     </ul>
     <a class="btn sm gd-back" href="{% url 'player:home' %}">開始使用 Ukiyo →</a>
