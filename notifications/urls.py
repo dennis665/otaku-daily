@@ -10,4 +10,5 @@ urlpatterns = [
     path("api/unsubscribe/", views.unsubscribe, name="unsubscribe"),
     path("api/test/", views.test, name="test"),
     path("tick/", views.tick, name="tick"),
+    path("reminders/", views.reminders, name="reminders"),
 ]

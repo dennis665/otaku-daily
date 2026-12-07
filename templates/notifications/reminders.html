@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}定時提醒｜Ukiyo{% endblock %}
+{% block body_class %}auth{% endblock %}
+{% block content %}
+<main class="auth-card rm-page">
+  <div class="brand">{% include "partials/avatar_rotator.html" %}<h1>⏰ 定時提醒</h1></div>
+  {% if notice %}<div class="alert{% if notice.ok %} notice{% endif %}">{% if notice.ok %}✅ {% endif %}{{ notice.text }}</div>{% endif %}
+  {% if not has_device %}
+  <div class="alert">這個帳號還沒有開啟通知的裝置，時間到了會收不到。請先到首頁右上角選單的「🔔 通知設定」開啟這台裝置的通知。</div>
+  {% endif %}
+
+  {# 我的提醒 #}
+  {% if items %}
+  <ul class="rm-list">
+    {% for r in items %}
+    <li class="rm-item{% if not r.enabled %} off{% endif %}{% if editing and editing.pk == r.pk %} editing{% endif %}">
+      <div class="rm-main">
+        <b>{{ r.name }}</b>
+        <span class="rm-when">{{ r.schedule_text }}{% if not r.enabled %}・已停用{% endif %}</span>
+        {% if r.message %}<small>💬 {{ r.message }}</small>{% endif %}
+      </div>
+      <div class="rm-ops">
+        <form method="post" action="{% url 'notifications:reminders' %}">{% csrf_token %}<input type="hidden" name="id" value="{{ r.pk }}"><input type="hidden" name="op" value="toggle">
+          <button class="rm-switch{% if r.enabled %} on{% endif %}" type="submit" role="switch" aria-checked="{% if r.enabled %}true{% else %}false{% endif %}" aria-label="{% if r.enabled %}停用{% else %}啟用{% endif %}「{{ r.name }}」"><i></i></button></form>
+        <a class="btn ghost sm" href="?edit={{ r.pk }}#rm-form">編輯</a>
+        <form method="post" action="{% url 'notifications:reminders' %}">{% csrf_token %}<input type="hidden" name="id" value="{{ r.pk }}"><input type="hidden" name="op" value="test">
+          <button class="btn ghost sm" type="submit" title="現在傳送一次測試通知">📨 試發</button></form>
+        <form method="post" action="{% url 'notifications:reminders' %}" data-confirm="確定要刪除「{{ r.name }}」嗎？">{% csrf_token %}<input type="hidden" name="id" value="{{ r.pk }}"><input type="hidden" name="op" value="delete">
+          <button class="btn ghost sm rm-del" type="submit">刪除</button></form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="rm-empty">還沒有提醒。在下面新增一個，例如每天 21:00「記得吃藥」，或每週三、六 20:00「追新番」。</p>
+  {% endif %}
+
+  {# 新增／修改 #}
+  <section class="rm-form-sec" id="rm-form">
+    <h2>{% if editing %}✏️ 修改「{{ editing.name }}」{% else %}＋ 新增提醒{% endif %}</h2>
+    {% if full %}
+    <p class="rm-empty">每人最多 {{ max }} 個提醒，請先刪除不需要的再新增。</p>
+    {% else %}
+    <form method="post" novalidate class="rm-form">
+      {% csrf_token %}
+      <input type="hidden" name="op" value="save">
+      {% if form.non_field_errors %}<div class="alert">{{ form.non_field_errors|join:"、" }}</div>{% endif %}
+      {% include "accounts/_field.html" with field=form.name %}
+      <div class="field">
+        <span>重複</span>
+        <div class="rm-seg">{% for radio in form.repeat %}<label>{{ radio.tag }}<b>{{ radio.choice_label }}</b></label>{% endfor %}</div>
+      </div>
+      <div class="field rm-days" id="rm-days">
+        <span>星期幾（可複選）</span>
+        <div class="rm-daybox">{% for cb in form.days %}<label>{{ cb.tag }}<b>{{ cb.choice_label|slice:"1:" }}</b></label>{% endfor %}</div>
+        {% if form.days.errors %}<em class="err">{{ form.days.errors|join:"、" }}</em>{% endif %}
+      </div>
+      {% include "accounts/_field.html" with field=form.time %}
+      {% include "accounts/_field.html" with field=form.message %}
+      <label class="rm-check">{{ form.enabled }} 啟用這個提醒</label>
+      <button class="btn primary" type="submit" data-busy="儲存中…">{% if editing %}儲存修改{% else %}新增提醒{% endif %}</button>
+      {% if editing %}<a class="btn ghost rm-cancel" href="{% url 'notifications:reminders' %}">取消修改</a>{% endif %}
+    </form>
+    {% endif %}
+    <p class="rm-hint">ℹ️ {{ hint }}</p>
+  </section>
+  <p class="switch"><a href="{% url 'player:home' %}">← 回首頁</a></p>
+</main>
+{% endblock %}
+{% block scripts %}
+<script>
+  (() => {
+    // 選「每天」時隱藏星期幾
+    const days = document.getElementById('rm-days');
+    const sync = () => {
+      const v = document.querySelector('input[name="repeat"]:checked');
+      if (days) days.hidden = !v || v.value !== 'weekly';
+    };
+    document.querySelectorAll('input[name="repeat"]').forEach((el) => el.addEventListener('change', sync));
+    sync();
+    // 刪除前確認（在 loader.js 背景送出之前攔下）
+    document.querySelectorAll('form[data-confirm]').forEach((f) => f.addEventListener('submit', (e) => {
+      if (!confirm(f.dataset.confirm)) e.preventDefault();
+    }));
+    // 修改時捲到表單（背景送出後網址的 #rm-form 可能不見）
+    if (/[?&]edit=/.test(location.search)) document.getElementById('rm-form').scrollIntoView();
+  })();
+</script>
+{% endblock %}

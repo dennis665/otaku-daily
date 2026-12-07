@@ -1,0 +1,139 @@
+"""定時提醒（Reminder）：到期判斷、設定頁"""
+import json
+from datetime import datetime, time
+from unittest import mock
+from zoneinfo import ZoneInfo
+
+from django.contrib.auth.models import User
+from django.test import TestCase
+
+from .models import PushSubscription, Reminder
+from .schedule import send_due_custom
+
+TPE = ZoneInfo("Asia/Taipei")
+LONG_AGO = datetime(2026, 1, 1, tzinfo=TPE)
+
+
+def tpe(y, mo, d, h, mi=0):
+    return datetime(y, mo, d, h, mi, tzinfo=TPE)
+
+
+class CustomReminderTests(TestCase):
+    def setUp(self):
+        self.alice = User.objects.create_user("alice", password="pw-alice-123")
+        self.bob = User.objects.create_user("bob", password="pw-bob-123")
+        PushSubscription.objects.create(user=self.alice, endpoint="https://push.example.com/alice", p256dh="k", auth="a")
+
+    def make(self, **kw):
+        data = {"user": self.alice, "name": "吃藥", "time": time(21, 0)} | kw
+        r = Reminder.objects.create(**data)
+        Reminder.objects.filter(pk=r.pk).update(updated_at=LONG_AGO)   # 很久以前就設定好了
+        return r
+
+    # ---------- 到期判斷 ----------
+    @mock.patch("notifications.push.webpush")
+    def test_daily_sent_once_with_message_or_name(self, webpush):
+        self.make(message="記得飯後吃")
+        self.make(name="追新番", time=time(21, 3))
+        now = tpe(2026, 11, 5, 21, 0)
+        self.assertEqual(send_due_custom(now), 2)
+        bodies = sorted(json.loads(c.kwargs["data"])["body"] for c in webpush.call_args_list)
+        self.assertEqual(bodies, ["記得飯後吃", "追新番"])   # 沒填訊息 → 用項目名稱
+        titles = sorted(json.loads(c.kwargs["data"])["title"] for c in webpush.call_args_list)
+        self.assertEqual(titles, ["⏰ 吃藥", "⏰ 追新番"])
+        # 同一天再檢查不重複發；隔天同時間再發
+        self.assertEqual(send_due_custom(tpe(2026, 11, 5, 21, 10)), 0)
+        self.assertEqual(send_due_custom(tpe(2026, 11, 6, 21, 0)), 2)
+
+    @mock.patch("notifications.push.webpush")
+    def test_window_early_and_late(self, webpush):
+        self.make(time=time(10, 0))
+        self.assertEqual(send_due_custom(tpe(2026, 11, 5, 9, 50)), 0)   # 還早
+        self.assertEqual(send_due_custom(tpe(2026, 11, 5, 9, 55)), 1)   # 提前 5 分鐘內可以發
+        self.make(name="晚了", time=time(8, 0))
+        self.assertEqual(send_due_custom(tpe(2026, 11, 5, 9, 55)), 0)   # 錯過超過 60 分鐘不補發
+
+    @mock.patch("notifications.push.webpush")
+    def test_weekly_only_on_chosen_days(self, webpush):
+        day = tpe(2026, 11, 5, 20, 0)
+        wd = day.weekday()
+        self.make(repeat=Reminder.WEEKLY, weekdays=1 << ((wd + 1) % 7), time=time(20, 0))   # 只有明天那個星期
+        self.assertEqual(send_due_custom(day), 0)
+        self.make(name="今天", repeat=Reminder.WEEKLY, weekdays=(1 << wd) | (1 << ((wd + 3) % 7)), time=time(20, 0))
+        self.assertEqual(send_due_custom(day), 1)
+
+    @mock.patch("notifications.push.webpush")
+    def test_disabled_and_created_after_time_not_sent(self, webpush):
+        self.make(enabled=False)
+        r = Reminder.objects.create(user=self.alice, name="剛建立", time=time(21, 0))
+        Reminder.objects.filter(pk=r.pk).update(updated_at=tpe(2026, 11, 5, 21, 20))   # 21:20 才建立 21:00 的提醒
+        self.assertEqual(send_due_custom(tpe(2026, 11, 5, 21, 30)), 0)
+        webpush.assert_not_called()
+        self.assertEqual(send_due_custom(tpe(2026, 11, 6, 21, 0)), 1)   # 隔天開始照常
+
+    @mock.patch("notifications.push.webpush")
+    def test_tick_includes_custom(self, webpush):
+        res = self.client.post("/notify/tick/", secure=True).json()
+        self.assertTrue(res["ok"])
+        self.assertIn("custom", res)
+
+    def test_schedule_text(self):
+        self.assertEqual(Reminder(time=time(8, 5)).schedule_text(), "每天 08:05")
+        self.assertEqual(Reminder(repeat=Reminder.WEEKLY, weekdays=0b0010101, time=time(21, 0)).schedule_text(), "每週一、三、五 21:00")
+        self.assertEqual(Reminder(repeat=Reminder.WEEKLY, weekdays=0b0011111, time=time(9, 0)).schedule_text(), "每個平日 09:00")
+
+    # ---------- 設定頁 ----------
+    def post(self, data, url="/notify/reminders/"):
+        return self.client.post(url, data, secure=True)
+
+    def test_page_requires_login(self):
+        res = self.client.get("/notify/reminders/", secure=True)
+        self.assertEqual(res.status_code, 302)
+
+    def test_create_edit_toggle_delete(self):
+        self.client.force_login(self.alice)
+        self.assertEqual(self.client.get("/notify/reminders/", secure=True).status_code, 200)
+        res = self.post({"op": "save", "name": "倒垃圾", "repeat": "weekly", "days": ["1", "3"], "time": "20:30", "message": "", "enabled": "on"})
+        self.assertEqual(res.status_code, 302)
+        self.assertContains(self.client.get(res["Location"], secure=True), "已新增「倒垃圾」：每週二、四 20:30")
+        r = Reminder.objects.get(user=self.alice)
+        self.assertEqual((r.repeat, r.weekday_list(), r.time, r.enabled), ("weekly", [1, 3], time(20, 30), True))
+        # 修改成每天：星期清空
+        self.post({"op": "save", "name": "倒垃圾", "repeat": "daily", "days": ["1"], "time": "19:00", "message": "垃圾車要來了", "enabled": "on"}, f"/notify/reminders/?edit={r.pk}")
+        r.refresh_from_db()
+        self.assertEqual((r.repeat, r.weekdays, r.time, r.message), ("daily", 0, time(19, 0), "垃圾車要來了"))
+        self.assertEqual(Reminder.objects.count(), 1)
+        # 停用、再啟用
+        self.post({"op": "toggle", "id": r.pk})
+        r.refresh_from_db()
+        self.assertFalse(r.enabled)
+        self.post({"op": "toggle", "id": r.pk})
+        r.refresh_from_db()
+        self.assertTrue(r.enabled)
+        # 刪除
+        self.post({"op": "delete", "id": r.pk})
+        self.assertFalse(Reminder.objects.exists())
+
+    def test_validation(self):
+        self.client.force_login(self.alice)
+        res = self.post({"op": "save", "name": "", "repeat": "weekly", "time": "07:00"})
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "請輸入項目名稱")
+        self.assertContains(res, "每週提醒至少要選一天")
+        self.assertContains(res, "時間要在 08:00～22:50 之間")
+        self.assertFalse(Reminder.objects.exists())
+
+    def test_cannot_touch_others(self):
+        r = self.make(user=self.bob)
+        self.client.force_login(self.alice)
+        self.assertEqual(self.post({"op": "delete", "id": r.pk}).status_code, 404)
+        self.assertEqual(self.client.get(f"/notify/reminders/?edit={r.pk}", secure=True).status_code, 404)
+        self.assertEqual(self.post({"op": "save", "name": "x", "repeat": "daily", "time": "10:00"}, f"/notify/reminders/?edit={r.pk}").status_code, 404)
+        self.assertTrue(Reminder.objects.filter(pk=r.pk).exists())
+
+    @mock.patch("notifications.push.webpush")
+    def test_test_send(self, webpush):
+        r = self.make(message="測試內容")
+        self.client.force_login(self.alice)
+        self.post({"op": "test", "id": r.pk})
+        self.assertEqual(json.loads(webpush.call_args.kwargs["data"])["body"], "測試內容")

@@ -16,6 +16,7 @@
       <button class="u-item" role="menuitem" id="x-open" type="button">📲 傳檔案</button>
       <button class="u-item" role="menuitem" id="s-open" type="button">🧩 分頁設定</button>
       <button class="u-item" role="menuitem" id="n-open" type="button">🔔 通知設定</button>
+      <a class="u-item" role="menuitem" id="u-reminders" href="{% url 'notifications:reminders' %}">⏰ 定時提醒</a>
       <a class="u-item" role="menuitem" id="guide-open" href="{% url 'player:guide' %}">📖 功能介紹</a>
       <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="u-item u-logout" role="menuitem" type="submit">🚪 登出</button></form>
       <button type="button" data-close hidden>關閉</button>
@@ -572,6 +573,7 @@
       <button class="btn ghost" id="n-disable" type="button" hidden>關閉這台裝置的通知</button>
     </div>
     <p class="n-devices" id="n-devices"></p>
+    <p class="sheet-sub"><a href="{% url 'notifications:reminders' %}">⏰ 設定每天／每週固定時間的定時提醒 →</a></p>
     <p class="sheet-sub n-hint">⏰ {{ reminder_hint }}。</p>
   </div>
 </div>

@@ -31,3 +31,50 @@ class PushSubscription(models.Model):
             if key in ua:
                 return label
         return "裝置"
+
+
+class Reminder(models.Model):
+    """使用者自訂的定時提醒：每天或每週幾的固定時間推播（發送見 notifications/schedule.py）"""
+    DAILY, WEEKLY = "daily", "weekly"
+    REPEAT_CHOICES = [(DAILY, "每天"), (WEEKLY, "每週")]
+    WEEKDAY_NAMES = "一二三四五六日"   # 第 0 位＝星期一，跟 date.weekday() 一致
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reminders")
+    name = models.CharField("項目名稱", max_length=30)
+    message = models.CharField("通知訊息", max_length=200, blank=True)   # 沒填就用項目名稱
+    repeat = models.CharField("重複", max_length=10, choices=REPEAT_CHOICES, default=DAILY)
+    weekdays = models.PositiveSmallIntegerField("星期", default=0)      # 每週：位元 0＝星期一 … 位元 6＝星期日
+    time = models.TimeField("時間")                                      # 台灣時間
+    enabled = models.BooleanField("啟用", default=True)
+    last_sent_for = models.DateField(null=True, blank=True)             # 已經發過哪一天的提醒（避免重複發）
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)                    # 設定之前的時間不補發
+
+    class Meta:
+        ordering = ["time", "id"]
+        verbose_name = verbose_name_plural = "定時提醒"
+
+    def __str__(self):
+        return f"{self.name}（{self.schedule_text()}）"
+
+    def weekday_list(self):
+        return [i for i in range(7) if self.weekdays & (1 << i)]
+
+    def runs_on(self, day):
+        return self.repeat == self.DAILY or bool(self.weekdays & (1 << day.weekday()))
+
+    def schedule_text(self):
+        when = f"{self.time:%H:%M}"
+        if self.repeat == self.DAILY:
+            return f"每天 {when}"
+        days = self.weekday_list()
+        if days == [0, 1, 2, 3, 4]:
+            label = "個平日"
+        elif days == [5, 6]:
+            label = "個週末"
+        else:
+            label = "週" + "、".join(self.WEEKDAY_NAMES[i] for i in days)
+        return f"每{label} {when}"
+
+    def body(self):
+        return self.message.strip() or self.name

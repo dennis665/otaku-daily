@@ -9,6 +9,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from .models import PushSubscription
 from .push import get_keys, send_to_users
 from .reminders import send_due_reminders
+from .schedule import send_due_custom
 
 
 def _body(request):
@@ -68,5 +69,70 @@ def test(request):
 @require_http_methods(["GET", "POST"])
 @never_cache
 def tick(request):
-    """外部排程定時呼叫：發送到期的提醒。只會發「已經到期、還沒發過」的提醒，重複呼叫不會重複發送，所以不需要密碼。"""
-    return JsonResponse({"ok": True, "reminders": send_due_reminders()})
+    """外部排程定時呼叫：發送到期的行程提醒與定時提醒。只會發「已經到期、還沒發過」的提醒，重複呼叫不會重複發送，所以不需要密碼。"""
+    return JsonResponse({"ok": True, "reminders": send_due_reminders(), "custom": send_due_custom()})
+
+
+# ---------- 定時提醒設定頁 ----------
+from urllib.parse import urlencode   # noqa: E402
+
+from django.shortcuts import get_object_or_404, redirect, render   # noqa: E402
+from django.urls import reverse   # noqa: E402
+
+from .forms import ReminderForm   # noqa: E402
+from .models import Reminder   # noqa: E402
+from .schedule import HINT, MAX_PER_USER   # noqa: E402
+
+# 操作結果用網址參數帶回（loader.js 背景送出表單後會重新開導向的網址，Django messages 會在第一次讀取時就被用掉）
+NOTICES = {
+    "added": (True, "已新增「{n}」：{w}"), "updated": (True, "已更新「{n}」：{w}"),
+    "enabled": (True, "已啟用「{n}」"), "disabled": (True, "已停用「{n}」"), "deleted": (True, "已刪除「{n}」"),
+    "tested": (True, "已傳送測試通知到 {w} 台裝置"),
+    "nodevice": (False, "這個帳號還沒有開啟通知的裝置，請先到首頁右上角選單的「🔔 通知設定」開啟"),
+    "full": (False, f"每人最多 {MAX_PER_USER} 個提醒"),
+}
+
+
+def _back(code, name="", when=""):
+    return redirect(f"{reverse('notifications:reminders')}?{urlencode({'m': code, 'n': name, 'w': when})}")
+
+
+@login_required
+def reminders(request):
+    """定時提醒：列出、新增、修改（?edit=<編號>）、啟用／停用、刪除、試發"""
+    mine = request.user.reminders.all()
+    editing = None
+    if request.GET.get("edit"):
+        editing = get_object_or_404(Reminder, pk=request.GET["edit"], user=request.user)
+    if request.method == "POST":
+        op = request.POST.get("op", "save")
+        if op != "save":
+            r = get_object_or_404(Reminder, pk=request.POST.get("id"), user=request.user)
+            if op == "toggle":
+                r.enabled = not r.enabled
+                r.save(update_fields=["enabled", "updated_at"])
+                return _back("enabled" if r.enabled else "disabled", r.name)
+            if op == "delete":
+                r.delete()
+                return _back("deleted", r.name)
+            if op == "test":
+                ok, _ = send_to_users([request.user], f"⏰ {r.name}", r.body(), url="/notify/reminders/", tag=f"reminder-{r.pk}")
+                return _back("tested", r.name, ok) if ok else _back("nodevice")
+            return redirect("notifications:reminders")
+        if editing is None and mine.count() >= MAX_PER_USER:
+            return _back("full")
+        form = ReminderForm(request.POST, instance=editing or Reminder(user=request.user))
+        if form.is_valid():
+            r = form.save()
+            return _back("updated" if editing else "added", r.name, r.schedule_text())
+    else:
+        form = ReminderForm(instance=editing) if editing else ReminderForm(initial={"repeat": Reminder.DAILY, "enabled": True})
+    notice = None
+    if request.GET.get("m") in NOTICES:
+        good, text = NOTICES[request.GET["m"]]
+        notice = {"ok": good, "text": text.format(n=request.GET.get("n", "")[:40], w=request.GET.get("w", "")[:40])}
+    return render(request, "notifications/reminders.html", {
+        "items": mine, "form": form, "editing": editing, "hint": HINT, "notice": notice,
+        "has_device": request.user.push_subscriptions.exists(),
+        "full": editing is None and mine.count() >= MAX_PER_USER, "max": MAX_PER_USER,
+    })

@@ -686,3 +686,35 @@ body.offline-mode #guide-open, body.offline-mode .guide-hint { display: none !im
 .av-empty { font-size: .9rem; color: var(--muted); line-height: 1.7; }
 .u-av { flex: none; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; margin: -4px 0 -4px -6px; border: 1px solid rgba(255, 255, 255, .3); }
 .av-sec { scroll-margin-top: 56px; }
+
+/* ⏰ 定時提醒（templates/notifications/reminders.html） */
+.rm-page h2 { font-size: 1.05rem; margin: 0 0 12px; }
+.rm-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 10px; }
+.rm-item { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--bg2); }
+.rm-item.off .rm-main { opacity: .5; }
+.rm-item.editing { border-color: var(--pink); }
+.rm-main b { display: block; font-size: 1rem; word-break: break-word; }
+.rm-when { display: block; color: var(--cyan); font-size: .88rem; margin-top: 2px; }
+.rm-main small { display: block; color: var(--muted); font-size: .8rem; margin-top: 4px; word-break: break-word; }
+.rm-ops { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.rm-ops form { margin: 0; }
+.rm-ops .btn.sm { text-decoration: none; display: inline-block; }
+.rm-ops .rm-del { color: var(--err); }
+.rm-switch { width: 46px; height: 26px; border-radius: 13px; border: 1px solid var(--line); background: rgba(255, 255, 255, .12); position: relative; cursor: pointer; padding: 0; margin-right: 4px; vertical-align: middle; }
+.rm-switch i { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
+.rm-switch.on { background: var(--grad); border-color: transparent; }
+.rm-switch.on i { left: 22px; }
+.rm-empty { color: var(--muted); font-size: .9rem; line-height: 1.6; }
+.rm-form-sec { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); scroll-margin-top: 56px; }
+.rm-days[hidden] { display: none; }
+.rm-seg, .rm-daybox { display: flex; flex-wrap: wrap; gap: 6px; }
+.rm-seg label, .rm-daybox label { position: relative; cursor: pointer; }
+.rm-seg input, .rm-daybox input { position: absolute; opacity: 0; pointer-events: none; }
+.rm-seg b, .rm-daybox b { display: inline-block; font-weight: 500; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.rm-daybox { gap: 5px; }
+.rm-daybox b { padding: 8px 0; width: 36px; text-align: center; }
+.rm-seg input:checked + b, .rm-daybox input:checked + b { background: var(--grad); color: #fff; border-color: transparent; }
+.rm-seg input:focus-visible + b, .rm-daybox input:focus-visible + b { outline: 2px solid var(--pink); }
+.rm-check { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: .95rem; }
+.rm-cancel { display: block; text-align: center; margin-top: 8px; text-decoration: none; }
+.rm-hint { color: var(--muted); font-size: .78rem; line-height: 1.6; margin: 14px 0 0; }
