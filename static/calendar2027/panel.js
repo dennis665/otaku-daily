@@ -1,7 +1,7 @@
 /*
  * 月曆面板：畫在每月插畫上（版面照 calendar_overlay.py：毛玻璃圓角面板、週末與放假日紅字、節日小字）
  * - 年份可切換（js/holidays.js 有資料的年份），記在這台手機 localStorage aohakoCalYear；網址 ?y=2026 優先
- * - 今天的日期畫圈；有行程的日期在數字下方畫小點（js/events.js 呼叫 setMarks）
+ * - 今天的日期畫圈；有行程的日期在數字下方畫紅點、固定消費扣款日畫綠點，面板右上角顯示本月固定消費合計（js/events.js 呼叫 setMarks）
  * - 點日期發出 calendar:day { date: "2026-12-24", month, day } 事件
  * - 換年份發出 calendar:year { year }
  * 尺寸都用 --u（＝插畫寬 1536 時的 1px），跟原本 PIL 版的座標一樣。
@@ -22,6 +22,8 @@
   const urlYear = pick(parseInt(new URLSearchParams(location.search).get("y"), 10));
   let year = urlYear || pick(parseInt(localStorage.getItem(KEY), 10)) || pick(now.getFullYear()) || YEARS[YEARS.length - 1];
   let marks = {};   // { "2026-12-24": 2 } 這一年各日期的行程數
+  let money = {};   // { "2026-12-05": 1 } 這一年各日期的固定消費項數（綠點）
+  let monthSum = [];   // 各月固定消費合計（元），面板右上角顯示
 
   const frames = [...document.querySelectorAll("#viewerTrack .slide-frame")];
 
@@ -44,7 +46,10 @@
     panel.className = `cal-panel rows-${rows}`;
     panel.style.setProperty("--rows", rows);
     const title = `${year} ${MONTHS[i].en} / ${m}月`;
-    let html = `<div class="cp-title">${title}</div><div class="cp-week">`;
+    const sum = monthSum[i] || 0;
+    let html = `<div class="cp-title">${title}</div>`
+      + (sum ? `<div class="cp-sum" aria-label="本月固定消費合計 ${sum} 元">💰 $${sum.toLocaleString("zh-TW")}</div>` : "")
+      + `<div class="cp-week">`;
     html += WEEK.map((w, k) => `<span${k === 0 || k === 6 ? ' class="red"' : ""}>${w}</span>`).join("");
     html += `</div><div class="cp-grid">`;
     cells.forEach((d, k) => {
@@ -55,10 +60,11 @@
       const f = fest[key];
       const red = h || k % 7 === 0 || k % 7 === 6;
       const n = marks[date] || 0;
-      const label = `${m}月${d}日${h ? `，${h}` : ""}${f ? `，${f}` : ""}${n ? `，${n} 個行程` : ""}`;
+      const mn = money[date] || 0;
+      const label = `${m}月${d}日${h ? `，${h}` : ""}${f ? `，${f}` : ""}${n ? `，${n} 個行程` : ""}${mn ? `，${mn} 項固定消費` : ""}`;
       html += `<button type="button" class="cp-day${red ? " red" : ""}${date === todayStr ? " today" : ""}${n ? " has" : ""}"`
         + ` data-date="${date}" aria-label="${label}"><b>${d}</b>`
-        + `<i class="cp-dots">${"<em></em>".repeat(Math.min(n, 3))}</i>`
+        + `<i class="cp-dots">${"<em></em>".repeat(Math.min(n, 3))}${'<em class="m"></em>'.repeat(Math.min(mn, 2))}</i>`
         + (h ? `<small class="hol">${h}</small>` : "")
         + (f ? `<small class="fest">${f}</small>` : "")
         + `</button>`;
@@ -105,6 +111,8 @@
     if (!YEARS.includes(y) || y === year) return;
     year = y;
     marks = {};
+    money = {};
+    monthSum = [];
     localStorage.setItem(KEY, String(y));
     const u = new URL(location.href);
     u.searchParams.set("y", y);
@@ -125,10 +133,12 @@
   window.AohakoPanel = {
     get year() { return year; },
     setYear,
-    // 行程數：{ "2026-12-24": 2 }；只畫目前年份的
-    setMarks(y, map) {
+    // 行程數 { "2026-12-24": 2 }、固定消費項數 { "2026-12-05": 1 }、各月固定消費合計 [12 個數字]；只畫目前年份的
+    setMarks(y, map, moneyMap = {}, sums = []) {
       if (y !== year) return;
       marks = map || {};
+      money = moneyMap || {};
+      monthSum = sums || [];
       buildAll();
     },
   };

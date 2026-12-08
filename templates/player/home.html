@@ -240,6 +240,7 @@
     <button class="chip active" data-view="upcoming" type="button">即將到來 <b></b></button>
     <button class="chip" data-view="tbd" type="button">時間未定 <b></b></button>
     <button class="chip" data-view="history" type="button">歷史 <b></b></button>
+    <button class="chip" data-view="expense" type="button">💰 固定消費 <b></b></button>
   </div>
   <div class="chips g-filter" id="p-gfilter" role="group" aria-label="依群組篩選" hidden></div>
   <div id="p-pager-top"></div>
@@ -413,6 +414,28 @@
     <label class="field"><span>提前提醒（要先在右上角 🔔 開啟通知）</span><select name="notify_minutes_before" id="p-notify"></select><small>{{ reminder_hint }}</small></label>
     <label class="field"><span>備註</span><textarea name="notes" rows="3" maxlength="2000"></textarea></label>
     <p class="alert" id="p-form-error" hidden></p>
+    <div class="sheet-foot"><button class="btn ghost" type="button" data-close>取消</button><button class="btn primary" type="submit">儲存</button></div>
+  </form>
+</div>
+
+{# 新增 / 編輯固定消費（每月或每年固定哪天的支出，只有自己看得到，顯示在年曆上） #}
+<div class="sheet-backdrop" id="e-sheet" hidden>
+  <form class="sheet small" id="e-form" novalidate>
+    <div class="sheet-head"><h3 id="e-form-title">新增固定消費</h3><button class="icon sm" type="button" data-close aria-label="關閉">✕</button></div>
+    <label class="field"><span>項目 *</span><input name="title" maxlength="60" required placeholder="例如：Netflix、房租、保險費"></label>
+    <label class="field"><span>金額（元）</span><input name="amount" type="number" inputmode="numeric" min="0" max="100000000" step="1" placeholder="例如：390"></label>
+    <div class="field"><span>週期</span>
+      <div class="e-period">
+        <label class="check"><input type="radio" name="period" value="MONTHLY" checked> 每月</label>
+        <label class="check"><input type="radio" name="period" value="YEARLY"> 每年</label>
+      </div>
+    </div>
+    <div class="field e-when"><span>扣款日</span>
+      <span class="e-date"><select name="month" id="e-month" aria-label="月份"></select><select name="day" id="e-day" aria-label="日期"></select></span>
+      <small>月份沒有那一天時（例如 31 號遇到 2 月）算在月底最後一天</small>
+    </div>
+    <label class="field"><span>備註</span><input name="notes" maxlength="200" placeholder="例如：信用卡自動扣款"></label>
+    <p class="alert" id="e-form-error" hidden></p>
     <div class="sheet-foot"><button class="btn ghost" type="button" data-close>取消</button><button class="btn primary" type="submit">儲存</button></div>
   </form>
 </div>

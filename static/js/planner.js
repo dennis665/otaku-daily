@@ -15,6 +15,8 @@
   let groupFilter = 'all';   // all / personal / 群組 id
   let editing = null;      // 正在編輯的行程（null = 新增）
   let finalizing = null;   // 正在決定時間的行程
+  let expenses = [];       // 💰 固定消費（只有自己的）
+  let editingExpense = null;
 
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -145,13 +147,18 @@
   function render(resetPage) {
     if (resetPage === 'reset') pager.reset();
     renderInvites();
-    renderGroupFilter();
-    const items = (data[view] || []).filter(matchGroup);
+    const isExpense = view === 'expense';
+    $('p-new').textContent = isExpense ? '＋ 新增固定消費' : '＋ 新增行程';
+    ['p-pager-top', 'p-pager-bottom'].forEach((id) => { $(id).hidden = isExpense; });
+    if (isExpense) $('p-gfilter').hidden = true; else renderGroupFilter();
     $('p-tabs').querySelectorAll('.chip').forEach((chip) => {
       chip.classList.toggle('active', chip.dataset.view === view);
-      chip.querySelector('b').textContent = (data[chip.dataset.view] || []).filter(matchGroup).length || '';
+      chip.querySelector('b').textContent = chip.dataset.view === 'expense'
+        ? (expenses.length || '') : ((data[chip.dataset.view] || []).filter(matchGroup).length || '');
     });
     count.textContent = data.upcoming.length + data.tbd.length + (data.invitations || []).length;
+    if (isExpense) { renderExpenses(); return; }
+    const items = (data[view] || []).filter(matchGroup);
     list.innerHTML = '';
     if (!items.length) {
       const msg = groupFilter !== 'all' ? '這個分類沒有行程' : { upcoming: '還沒有即將到來的行程，按「＋ 新增行程」或到「活動」頁把有興趣的活動加進來', tbd: '沒有時間未定的行程', history: '還沒有歷史行程' }[view];
@@ -169,7 +176,7 @@
   async function quietReload() {
     try {
       const r = await fetch('/plan/api/itineraries/', { loading: false, credentials: 'same-origin' });
-      if (r.ok) { data = await r.json(); render(); }
+      if (r.ok) { data = await r.json(); await loadExpenses(); render(); }
     } catch { /* 下次再試 */ }
   }
 
@@ -216,6 +223,102 @@
     bd.addEventListener('click', (e) => { if (e.target === bd || e.target.closest('[data-close]')) closeSheet(bd.id); });
   });
   const showError = (id, msg) => { const p = $(id); p.textContent = msg; p.hidden = !msg; };
+
+  // ---------- 💰 固定消費：每月／每年固定哪天的支出，只有自己看得到，顯示在青春之箱年曆上 ----------
+  const money = (n) => `$${Number(n || 0).toLocaleString('zh-TW')}`;
+  const whenExpense = (e) => (e.period === 'YEARLY' ? `每年 ${e.month}/${e.day}` : `每月 ${e.day} 號`);
+  async function loadExpenses() {
+    try {
+      const r = await fetch('/plan/api/expenses/', { loading: false, credentials: 'same-origin' });
+      if (r.ok) expenses = (await r.json()).items || [];
+    } catch { /* 下次再試 */ }
+  }
+  function renderExpenses() {
+    list.innerHTML = '';
+    if (!expenses.length) {
+      list.append(el('p', 'empty', '還沒有固定消費。按「＋ 新增固定消費」記下每月或每年固定要付的項目（例如訂閱、房租、保險），會顯示在 🗓️ 年曆上'));
+      return;
+    }
+    const monthly = expenses.filter((e) => e.period === 'MONTHLY').reduce((t, e) => t + e.amount, 0);
+    const yearly = expenses.filter((e) => e.period === 'YEARLY').reduce((t, e) => t + e.amount, 0);
+    const sum = el('p', 'exp-sum');
+    sum.textContent = `每月固定 ${money(monthly)}・每年固定 ${money(yearly)}・全年合計約 ${money(monthly * 12 + yearly)}`;
+    list.append(sum);
+    expenses.forEach((e) => {
+      const c = el('article', 'ev plan-card exp-card');
+      c.dataset.id = e.id;
+      const head = el('div', 'ev-head');
+      head.append(el('span', 'ev-type', `💰 ${e.period_label}`), el('span', 'ev-badge', whenExpense(e)));
+      c.append(head, el('h3', 'ev-name', e.title));
+      const info = el('ul', 'ev-info');
+      info.append(el('li', 'exp-amount', money(e.amount)));
+      if (e.notes) info.append(el('li', 'muted', e.notes));
+      c.append(info);
+      const acts = el('div', 'plan-acts');
+      const edit = el('button', 'act', '✏️ 編輯'); edit.type = 'button'; edit.addEventListener('click', () => openExpense(e));
+      const del = el('button', 'act danger', '🗑'); del.type = 'button'; del.setAttribute('aria-label', '刪除');
+      del.addEventListener('click', () => {
+        if (!confirm(`確定要刪除固定消費「${e.title}」？`)) return;
+        run(async () => { await api(`/plan/api/expenses/${e.id}/delete/`, {}); await loadExpenses(); render(); });
+      });
+      acts.append(edit, del);
+      c.append(acts);
+      list.append(c);
+    });
+  }
+
+  const eForm = $('e-form');
+  const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  function syncExpenseDays() {
+    const yearly = eForm.elements.period.value === 'YEARLY';
+    $('e-month').hidden = !yearly;
+    const max = yearly ? DAYS_IN[Number($('e-month').value) - 1] : 31;
+    const keep = Math.min(Number($('e-day').value) || 1, max);
+    $('e-day').innerHTML = '';
+    for (let d = 1; d <= max; d += 1) $('e-day').append(new Option(`${d} 號`, d));
+    $('e-day').value = keep;
+  }
+  for (let m = 1; m <= 12; m += 1) $('e-month').append(new Option(`${m} 月`, m));
+  eForm.querySelectorAll('input[name=period]').forEach((r) => r.addEventListener('change', syncExpenseDays));
+  $('e-month').addEventListener('change', syncExpenseDays);
+
+  function openExpense(e = null, preset = {}) {
+    editingExpense = e;
+    const v = e || { title: '', amount: '', period: 'MONTHLY', month: 1, day: 1, notes: '', ...preset };
+    $('e-form-title').textContent = e ? '編輯固定消費' : '新增固定消費';
+    eForm.elements.title.value = v.title;
+    eForm.elements.amount.value = v.amount === '' ? '' : v.amount;
+    eForm.querySelector(`input[name=period][value=${v.period}]`).checked = true;
+    $('e-month').value = v.month || 1;
+    $('e-day').innerHTML = `<option value="${v.day}">${v.day}</option>`;
+    $('e-day').value = v.day;
+    syncExpenseDays();
+    eForm.elements.notes.value = v.notes || '';
+    showError('e-form-error', '');
+    openSheet('e-sheet');
+    if (!e) eForm.elements.title.focus();
+  }
+
+  eForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const body = {
+      title: eForm.elements.title.value,
+      amount: Number(eForm.elements.amount.value || 0),
+      period: eForm.elements.period.value,
+      month: Number($('e-month').value),
+      day: Number($('e-day').value),
+      notes: eForm.elements.notes.value,
+    };
+    api(editingExpense ? `/plan/api/expenses/${editingExpense.id}/` : '/plan/api/expenses/', body)
+      .then(async () => {
+        if (fromCalendar) { backToCalendar(launch.get('ym') || ''); return; }
+        await loadExpenses();
+        view = 'expense';
+        render();
+        closeSheet('e-sheet');
+      })
+      .catch((err) => showError('e-form-error', err.message));
+  });
 
   // ---------- 新增 / 編輯 ----------
   const form = $('p-form');
@@ -423,12 +526,12 @@
 
   // ---------- 分頁與載入 ----------
   $('p-tabs').querySelectorAll('.chip').forEach((chip) => chip.addEventListener('click', () => { view = chip.dataset.view; render('reset'); }));
-  $('p-new').addEventListener('click', () => openForm());
+  $('p-new').addEventListener('click', () => (view === 'expense' ? openExpense() : openForm()));
 
   let loaded = false;
   const loading = fetch('/plan/api/itineraries/', { loading: false, credentials: 'same-origin' })
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((j) => { data = j; render(); })
+    .then(async (j) => { data = j; await loadExpenses(); render(); })
     .catch(() => { count.textContent = '!'; list.innerHTML = ''; list.append(el('p', 'empty', '行程載入失敗，請稍後重新整理')); })
     .finally(() => { loaded = true; });
   const waitIfNeeded = () => { if (!loaded && window.AppLoading) window.AppLoading.track(loading); };
@@ -449,7 +552,20 @@
   if (fromCalendar) {
     const day = launch.get('new');
     const itemId = launch.get('item');
+    const expDay = launch.get('newexp');     // 新增固定消費，帶入那天（每月 X 號）
+    const expId = launch.get('expense');     // 編輯固定消費
     loading.then(() => {
+      if (expDay || expId) {
+        view = 'expense';
+        render('reset');
+        if (expId) {
+          const e = expenses.find((x) => String(x.id) === expId);
+          if (e) openExpense(e); else alert('找不到這筆固定消費（可能已刪除）');
+        } else if (/^\d{4}-\d{2}-\d{2}$/.test(expDay)) {
+          openExpense(null, { month: Number(expDay.slice(5, 7)), day: Number(expDay.slice(8, 10)) });
+        }
+        return;
+      }
       if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) { openForm(null, { date_time: `${day}T10:00` }); return; }
       if (!itemId) return;
       const lists = ['upcoming', 'tbd', 'history'];

@@ -17,7 +17,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from accounts.names import display_name
 from notifications.push import send_to_users
 
-from .models import Group, GroupInvitation, GroupMember, Itinerary
+from .models import Group, GroupInvitation, GroupMember, Itinerary, RecurringExpense
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -219,7 +219,90 @@ def calendar_items(request):
             "location": it.location,
             "groups": [g.name for g in it.groups.all()],
         })
-    return JsonResponse({"year": year, "items": items})
+    # 固定消費：展開成這一年每次扣款的日期
+    expenses = []
+    for e in RecurringExpense.objects.filter(owner=user):
+        for d in e.dates_in(year):
+            expenses.append({"id": e.id, "title": e.title, "amount": e.amount, "period": e.get_period_display(),
+                             "date": d.strftime("%Y-%m-%d"), "notes": e.notes})
+    expenses.sort(key=lambda x: (x["date"], x["id"]))
+    return JsonResponse({"year": year, "items": items, "expenses": expenses})
+
+
+# ---------- 固定消費（每月／每年固定哪天的支出，只有自己看得到） ----------
+MAX_EXPENSES = 100
+
+
+def _expense_json(e):
+    return {"id": e.id, "title": e.title, "amount": e.amount, "period": e.period,
+            "period_label": e.get_period_display(), "month": e.month, "day": e.day, "notes": e.notes}
+
+
+def _apply_expense(e, data):
+    title = (data.get("title") or "").strip()
+    if not title:
+        raise InvalidInput("請輸入項目名稱")
+    try:
+        amount = int(data.get("amount") or 0)
+        day = int(data.get("day") or 0)
+        month = int(data.get("month") or 0)
+    except (TypeError, ValueError) as exc:
+        raise InvalidInput("金額或日期格式錯誤") from exc
+    if not 0 <= amount <= 100_000_000:
+        raise InvalidInput("金額請輸入 0～1 億")
+    if not 1 <= day <= 31:
+        raise InvalidInput("日期請選 1～31 號")
+    period = data.get("period")
+    if period not in RecurringExpense.Period.values:
+        raise InvalidInput("請選擇每月或每年")
+    if period == RecurringExpense.Period.YEARLY:
+        if not 1 <= month <= 12:
+            raise InvalidInput("每年的項目請選月份")
+        if day > [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]:
+            raise InvalidInput(f"{month} 月沒有 {day} 號")
+    e.title = title[:60]
+    e.amount = amount
+    e.period = period
+    e.month = month if period == RecurringExpense.Period.YEARLY else None
+    e.day = day
+    e.notes = (data.get("notes") or "").strip()[:200]
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def expenses(request):
+    user = request.user
+    if request.method == "POST":
+        if RecurringExpense.objects.filter(owner=user).count() >= MAX_EXPENSES:
+            return _error(f"固定消費最多 {MAX_EXPENSES} 項")
+        e = RecurringExpense(owner=user)
+        try:
+            _apply_expense(e, _json_body(request))
+        except InvalidInput as exc:
+            return _error(str(exc))
+        e.save()
+        return JsonResponse({"ok": True, "item": _expense_json(e)})
+    qs = RecurringExpense.objects.filter(owner=user).order_by("period", "month", "day", "id")
+    return JsonResponse({"items": [_expense_json(e) for e in qs]})
+
+
+@login_required
+@require_POST
+def expense_update(request, pk):
+    e = get_object_or_404(RecurringExpense, pk=pk, owner=request.user)
+    try:
+        _apply_expense(e, _json_body(request))
+    except InvalidInput as exc:
+        return _error(str(exc))
+    e.save()
+    return JsonResponse({"ok": True, "item": _expense_json(e)})
+
+
+@login_required
+@require_POST
+def expense_delete(request, pk):
+    get_object_or_404(RecurringExpense, pk=pk, owner=request.user).delete()
+    return JsonResponse({"ok": True})
 
 
 @login_required

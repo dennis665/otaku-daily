@@ -115,3 +115,35 @@ class Itinerary(models.Model):
         return User.objects.filter(
             Q(pk=self.creator_id) | Q(plan_groups__group__in=self.groups.all()) | Q(interested_itineraries=self)
         ).distinct()
+
+
+class RecurringExpense(models.Model):
+    """固定消費：每月或每年固定哪一天的支出（例如每月 5 號 Netflix、每年 3/15 保險費），只有自己看得到，顯示在年曆上。
+    日期比那個月的天數大時（例如每月 31 號遇到 2 月）算在那個月的最後一天。"""
+
+    class Period(models.TextChoices):
+        MONTHLY = "MONTHLY", "每月"
+        YEARLY = "YEARLY", "每年"
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="recurring_expenses")
+    title = models.CharField("項目", max_length=60)
+    amount = models.PositiveIntegerField("金額（元）", default=0)
+    period = models.CharField("週期", max_length=10, choices=Period.choices, default=Period.MONTHLY)
+    month = models.PositiveSmallIntegerField("月份（每年才用）", null=True, blank=True)
+    day = models.PositiveSmallIntegerField("日期")
+    notes = models.CharField("備註", max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "固定消費"
+        ordering = ["day", "id"]
+
+    def __str__(self):
+        return self.title
+
+    def dates_in(self, year):
+        """這一年會扣款的日期（datetime.date 清單）"""
+        import calendar
+        from datetime import date
+        months = range(1, 13) if self.period == self.Period.MONTHLY else [self.month or 1]
+        return [date(year, m, min(self.day, calendar.monthrange(year, m)[1])) for m in months]

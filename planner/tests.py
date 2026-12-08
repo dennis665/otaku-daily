@@ -161,6 +161,39 @@ class PlannerTests(TestCase):
         self.client.logout()
         self.assertEqual(self.client.get("/plan/api/calendar/?year=2026", secure=True).status_code, 302)
 
+    def test_recurring_expenses(self):
+        """固定消費：每月／每年、月底日期往前算、只有自己看得到、年曆 API 展開成日期"""
+        res = self.post(self.alice, "/plan/api/expenses/", {"title": "Netflix", "amount": 390, "period": "MONTHLY", "day": 31})
+        netflix = res.json()["item"]
+        self.assertEqual((netflix["period_label"], netflix["month"]), ("每月", None))
+        self.post(self.alice, "/plan/api/expenses/", {"title": "保險", "amount": 12000, "period": "YEARLY", "month": 2, "day": 29})
+        # 欄位檢查
+        self.assertEqual(self.post(self.alice, "/plan/api/expenses/", {"title": "", "period": "MONTHLY", "day": 1}).status_code, 400)
+        self.assertEqual(self.post(self.alice, "/plan/api/expenses/", {"title": "x", "period": "YEARLY", "month": 4, "day": 31}).status_code, 400)
+        self.assertEqual(self.post(self.alice, "/plan/api/expenses/", {"title": "x", "period": "MONTHLY", "day": 32}).status_code, 400)
+
+        self.client.force_login(self.alice)
+        exp = self.client.get("/plan/api/calendar/?year=2026", secure=True).json()["expenses"]
+        netflix_dates = [e["date"] for e in exp if e["title"] == "Netflix"]
+        self.assertEqual(len(netflix_dates), 12)
+        self.assertIn("2026-02-28", netflix_dates)   # 2 月沒有 31 號 → 月底
+        self.assertIn("2026-04-30", netflix_dates)
+        self.assertEqual([e["date"] for e in exp if e["title"] == "保險"], ["2026-02-28"])   # 平年沒有 2/29
+        exp28 = self.client.get("/plan/api/calendar/?year=2028", secure=True).json()["expenses"]
+        self.assertEqual([e["date"] for e in exp28 if e["title"] == "保險"], ["2028-02-29"])
+
+        # 只有自己看得到、改得到
+        self.client.force_login(self.bob)
+        self.assertEqual(self.client.get("/plan/api/expenses/", secure=True).json()["items"], [])
+        self.assertEqual(self.client.get("/plan/api/calendar/?year=2026", secure=True).json()["expenses"], [])
+        self.assertEqual(self.post(self.bob, f"/plan/api/expenses/{netflix['id']}/delete/").status_code, 404)
+        # 修改與刪除
+        res = self.post(self.alice, f"/plan/api/expenses/{netflix['id']}/", {"title": "Netflix 高級", "amount": 490, "period": "YEARLY", "month": 1, "day": 5})
+        self.assertEqual((res.json()["item"]["amount"], res.json()["item"]["month"]), (490, 1))
+        self.assertEqual(self.post(self.alice, f"/plan/api/expenses/{netflix['id']}/delete/").status_code, 200)
+        self.client.force_login(self.alice)
+        self.assertEqual([e["title"] for e in self.client.get("/plan/api/expenses/", secure=True).json()["items"]], ["保險"])
+
 
 @mock.patch("planner.views.send_to_users")
 class InvitationTests(TestCase):

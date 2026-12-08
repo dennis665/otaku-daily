@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Group, GroupInvitation, GroupMember, Itinerary
+from .models import Group, GroupInvitation, GroupMember, Itinerary, RecurringExpense
 
 
 class MemberInline(admin.TabularInline):
@@ -24,3 +24,9 @@ class ItineraryAdmin(admin.ModelAdmin):
 @admin.register(GroupInvitation)
 class GroupInvitationAdmin(admin.ModelAdmin):
     list_display = ("group", "invitee", "inviter", "created_at")
+
+
+@admin.register(RecurringExpense)
+class RecurringExpenseAdmin(admin.ModelAdmin):
+    list_display = ("title", "owner", "amount", "period", "month", "day")
+    list_filter = ("period",)

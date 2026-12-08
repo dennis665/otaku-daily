@@ -4,6 +4,8 @@
  *   有行程的日期在月曆數字下方畫小點（js/panel.js 的 setMarks）
  * - 點日期：底部跳出當天清單（放假日／節日＋行程），可「＋ 新增行程」或點行程到行程頁編輯
  *   連到 window.CAL_PLAN_URL?tab=plan&from=cal&new=日期 或 &item=編號，存好後行程頁會自動回到年曆
+ * - 💰 固定消費（行程頁的「固定消費」分類，每月／每年固定哪天）：扣款日畫綠點、面板右上角顯示本月合計，
+ *   當天清單列出項目與金額，可「＋ 新增固定消費」（&newexp=日期）或點項目編輯（&expense=編號）
  * - 本機單獨預覽（沒有 CAL_EVENTS_URL）時只顯示放假日／節日
  */
 (() => {
@@ -13,29 +15,38 @@
 
   const API = window.CAL_EVENTS_URL || "";
   const PLAN = window.CAL_PLAN_URL || "";
-  const cache = {};   // { 2026: [行程…] }
+  const cache = {};   // { 2026: { items: [行程…], expenses: [固定消費每次扣款…] } }
+  const EMPTY = { items: [], expenses: [] };
+  const money = (n) => `$${Number(n || 0).toLocaleString("zh-TW")}`;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   /* ---------- 讀取行程 ---------- */
   async function load(year, force = false) {
-    if (!API) return [];
+    if (!API) return EMPTY;
     if (cache[year] && !force) return cache[year];
     try {
       const r = await fetch(`${API}?year=${year}`, { credentials: "same-origin", loading: false });
-      if (!r.ok) return cache[year] || [];
-      cache[year] = (await r.json()).items || [];
+      if (!r.ok) return cache[year] || EMPTY;
+      const j = await r.json();
+      cache[year] = { items: j.items || [], expenses: j.expenses || [] };
     } catch {
-      return cache[year] || [];
+      return cache[year] || EMPTY;
     }
     return cache[year];
   }
 
   async function refresh(force = false) {
     const year = panel.year;
-    const items = await load(year, force);
+    const { items, expenses } = await load(year, force);
     const map = {};
     items.forEach((it) => { map[it.date] = (map[it.date] || 0) + 1; });
-    panel.setMarks(year, map);
+    const moneyMap = {};
+    const sums = Array(12).fill(0);
+    expenses.forEach((e) => {
+      moneyMap[e.date] = (moneyMap[e.date] || 0) + 1;
+      sums[+e.date.slice(5, 7) - 1] += e.amount;
+    });
+    panel.setMarks(year, map, moneyMap, sums);
     markCards(year, items);
     if (!sheet.hidden && sheetDate.startsWith(String(year))) fillList(sheetDate);
   }
@@ -68,15 +79,32 @@
       <p class="ds-tags"></p>
       <ul class="ds-list"></ul>
       <p class="ds-empty"></p>
+      <p class="ds-sec ds-money-title">💰 固定消費</p>
+      <ul class="ds-list ds-money"></ul>
       <a class="ds-add">＋ 新增這天的行程</a>
+      <a class="ds-add2">💰 ＋ 新增這天的固定消費</a>
     </div>`;
   viewer.appendChild(sheet);
   const $ = (s) => sheet.querySelector(s);
   let sheetDate = "";
 
   function fillList(date) {
-    const items = (cache[panel.year] || []).filter((it) => it.date === date);
-    $(".ds-list").innerHTML = items.map((it) => `
+    const data = cache[panel.year] || EMPTY;
+    const items = data.items.filter((it) => it.date === date);
+    const exps = data.expenses.filter((e) => e.date === date);
+    const ym = date.slice(0, 7);
+    $(".ds-money").innerHTML = exps.map((e) => `
+      <li><a href="${esc(`${PLAN}?tab=plan&from=cal&ym=${ym}&expense=${e.id}`)}">
+        <span class="ds-time">${esc(money(e.amount))}</span>
+        <span class="ds-main">
+          <b>${esc(e.title)}</b>
+          <small>${esc(e.period)}${e.notes ? `・${esc(e.notes)}` : ""}</small>
+        </span>
+        <span class="ds-go" aria-hidden="true">›</span>
+      </a></li>`).join("");
+    $(".ds-money-title").hidden = !exps.length;
+    $(".ds-money").hidden = !exps.length;
+    $(".ds-list:not(.ds-money)").innerHTML = items.map((it) => `
       <li><a href="${esc(`${PLAN}?tab=plan&from=cal&item=${it.id}`)}">
         <span class="ds-time">${esc(it.time)}</span>
         <span class="ds-main">
@@ -99,6 +127,9 @@
     const add = $(".ds-add");
     add.hidden = !PLAN;
     if (PLAN) add.href = `${PLAN}?tab=plan&from=cal&new=${date}`;
+    const add2 = $(".ds-add2");
+    add2.hidden = !PLAN;
+    if (PLAN) add2.href = `${PLAN}?tab=plan&from=cal&ym=${date.slice(0, 7)}&newexp=${date}`;
     fillList(date);
     if (sheet.hidden) history.pushState({ ...(history.state || {}), daySheet: 1 }, "", location.href);
     sheet.hidden = false;
