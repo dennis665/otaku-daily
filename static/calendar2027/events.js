@@ -36,7 +36,23 @@
     const map = {};
     items.forEach((it) => { map[it.date] = (map[it.date] || 0) + 1; });
     panel.setMarks(year, map);
+    markCards(year, items);
     if (!sheet.hidden && sheetDate.startsWith(String(year))) fillList(sheetDate);
+  }
+
+  /* ---------- 總覽：有行程的月份格子右上角畫紅點＋數量 ---------- */
+  const cards = [...document.querySelectorAll("#monthGrid .month-card")];
+  function markCards(year, items) {
+    if (year !== panel.year) return;
+    const count = Array(12).fill(0);
+    items.forEach((it) => { count[+it.date.slice(5, 7) - 1] += 1; });
+    cards.forEach((card, i) => {
+      let dot = card.querySelector(".plan-dot");
+      if (!count[i]) { dot?.remove(); card.setAttribute("aria-label", card.getAttribute("aria-label").replace(/，\d+ 個行程$/, "")); return; }
+      if (!dot) { dot = document.createElement("span"); dot.className = "plan-dot"; card.appendChild(dot); }
+      dot.textContent = count[i] > 99 ? "99+" : count[i];
+      card.setAttribute("aria-label", card.getAttribute("aria-label").replace(/，\d+ 個行程$/, "") + `，${count[i]} 個行程`);
+    });
   }
 
   /* ---------- 當天清單 ---------- */
@@ -108,7 +124,7 @@
 
   document.addEventListener("calendar:day", (e) => openSheet(e.detail));
   document.addEventListener("calendar:close", () => closeSheet());
-  document.addEventListener("calendar:year", () => { closeSheet(); refresh(); });
+  document.addEventListener("calendar:year", () => { closeSheet(); markCards(panel.year, []); refresh(); });
   // 在別的分頁新增或修改行程後切回來：重新讀一次
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(true); });
   window.addEventListener("pageshow", (e) => { if (e.persisted) refresh(true); });

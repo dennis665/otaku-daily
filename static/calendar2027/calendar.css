@@ -100,7 +100,17 @@ button { font: inherit; }
   background: rgba(255, 255, 255, .88);
   color: #24425e; font-size: 11px; font-weight: 800; line-height: 16px; text-align: center;
 }
-.month-card.is-source { visibility: hidden; }   /* 展開期間隱藏原格子，看起來像同一張卡飛出去 */
+.month-card.is-source { visibility: hidden; }
+/* 這個月有行程：右上角紅點＋數量（js/events.js） */
+.month-card .plan-dot {
+  position: absolute; right: 4px; top: 4px;
+  min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 999px; background: #e0405f; color: #fff;
+  font-size: 11px; font-weight: 800; line-height: 18px; text-align: center;
+  box-shadow: 0 0 0 1.5px #fff, 0 2px 6px rgba(160, 20, 50, .35);
+  animation: plan-dot-in 260ms var(--ease-out) both;
+}
+@keyframes plan-dot-in { from { transform: scale(0); } to { transform: none; } }   /* 展開期間隱藏原格子，看起來像同一張卡飛出去 */
 
 @keyframes card-in {
   from { opacity: 0; transform: translateY(14px) scale(.94); }
