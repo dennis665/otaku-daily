@@ -65,6 +65,7 @@
   // ---------- 卡片 ----------
   function card(it) {
     const c = el('article', `ev plan-card${view === 'tbd' ? ' ev-soon' : ''}`);
+    c.dataset.id = it.id;
     const head = el('div', 'ev-head');
     const b = badge(it);
     head.append(el('span', 'ev-type', it.type_label), el('span', `ev-badge ${b.cls}`, b.text));
@@ -285,6 +286,8 @@
       .then(async () => {
         // 先讀好最新行程再關表單，不要在重新讀取前閃一下「還沒有行程」
         view = body.date_time ? 'upcoming' : 'tbd';
+        // 從年曆來的直接換回年曆（不先關表單：關表單時 backclose.js 會 history.back()，會把換頁取消掉）
+        if (fromCalendar) { backToCalendar(body.date_time); return; }
         await reload();
         closeSheet('p-sheet');
       })
@@ -435,6 +438,34 @@
   // 開 App 時網址帶 ?invite=（點邀請通知開啟）
   const launchInvite = window.appLaunchParams && window.appLaunchParams.get('invite');
   if (launchInvite) loading.then(() => promptInvite(launchInvite));
+
+  // 從青春之箱年曆點日期進來：?tab=plan&from=cal&new=2026-12-24（新增那天的行程）或 &item=12（打開那筆行程）
+  const launch = window.appLaunchParams;
+  const fromCalendar = Boolean(launch && launch.get('from') === 'cal');
+  function backToCalendar(dateTime) {
+    const m = /^(\d{4})-(\d{2})/.exec(dateTime || '');
+    location.replace(m ? `/ai/calendar2027/?y=${m[1]}#${Number(m[2])}` : '/ai/calendar2027/');
+  }
+  if (fromCalendar) {
+    const day = launch.get('new');
+    const itemId = launch.get('item');
+    loading.then(() => {
+      if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) { openForm(null, { date_time: `${day}T10:00` }); return; }
+      if (!itemId) return;
+      const lists = ['upcoming', 'tbd', 'history'];
+      const where = lists.find((k) => (data[k] || []).some((it) => String(it.id) === itemId));
+      if (!where) { alert('找不到這筆行程（可能已刪除或隱藏）'); return; }
+      const it = data[where].find((x) => String(x.id) === itemId);
+      view = where;
+      groupFilter = 'all';
+      render('reset');
+      if (it.can_manage && where !== 'history') openForm(it);
+      else {
+        const node = list.querySelector(`[data-id="${it.id}"]`);
+        if (node) { node.scrollIntoView({ block: 'center' }); node.classList.add('plan-flash'); }
+      }
+    });
+  }
 
   // App 已開著時點通知：重新讀取後處理邀請
   window.addEventListener('app-link', async (e) => {

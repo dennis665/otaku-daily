@@ -132,6 +132,7 @@ button { font: inherit; }
   flex: 0 0 100%; height: 100%;
   display: grid; place-items: center;
   position: relative; overflow: hidden;
+  overflow: clip;   /* 不是捲動容器：點月曆日期（按鈕取得焦點）時才不會被捲動偏移 */
 }
 .slide-blur {                       /* 桌機寬螢幕時，兩側用同張圖模糊填滿 */
   position: absolute; inset: -40px;
@@ -149,18 +150,141 @@ button { font: inherit; }
 }
 .slide-frame img { width: 100%; height: 100%; display: block; object-fit: cover; user-select: none; -webkit-user-drag: none; }
 
-/* ---------- 單月動態（js/motion.js）：影片＋月曆面板，播放時才淡入蓋住靜態圖 ---------- */
-.slide-video, .slide-panel { position: absolute; opacity: 0; pointer-events: none;
+/* ---------- 單月動態（js/motion.js）：影片播放時才淡入蓋住靜態插畫，月曆面板一直在最上面 ---------- */
+.slide-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; pointer-events: none;
   transition: opacity var(--dur-fade-motion, 400ms) var(--ease-out); }
-.slide-video { inset: 0; width: 100%; height: 100%; object-fit: cover; }
-/* 面板位置：原圖 1536×2752 上的 x=74, y=1516, 寬 1388, 高 1160（calendar_panel.py） */
-.slide-panel {
-  left: 4.818%; top: 55.087%; width: 90.365%; height: 42.151%;
-  border-radius: 3.46% / 4.14%; overflow: hidden;
-  backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+.slide-frame.is-playing .slide-video { opacity: 1; }
+
+/* ---------- 月曆面板（js/panel.js）：座標照 calendar_overlay.py，--u ＝插畫寬 1536 時的 1px ---------- */
+.slide-frame { container-type: inline-size; }
+.cal-panel {
+  --u: calc(100cqw / 1536);
+  --red: #b22828; --ink: #191919; --fest: #3c6e96; --mark: #e0577f;
+  position: absolute; z-index: 1;
+  left: calc(74 * var(--u)); top: calc(1516 * var(--u));
+  width: calc(1388 * var(--u)); height: calc(1160 * var(--u));
+  border-radius: calc(48 * var(--u));
+  background: rgba(255, 255, 255, .745);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  color: var(--ink);
+  font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+  line-height: 1;
+  user-select: none; -webkit-user-select: none;
 }
-.slide-panel img { width: 100%; height: 100%; display: block; }
-.slide-frame.is-playing .slide-video, .slide-frame.is-playing .slide-panel { opacity: 1; }
+.cp-title {
+  position: absolute; left: 0; right: 0; top: calc(78 * var(--u));
+  text-align: center; font-size: calc(78 * var(--u)); white-space: nowrap;
+}
+.cp-week {
+  position: absolute; left: calc(60 * var(--u)); right: calc(60 * var(--u)); top: calc(224 * var(--u));
+  display: grid; grid-template-columns: repeat(7, 1fr);
+  text-align: center; font-size: calc(50 * var(--u)); font-weight: 700;
+}
+.cp-week .red { color: var(--red); }
+.cp-grid {
+  position: absolute; left: calc(60 * var(--u)); top: calc(330 * var(--u));
+  width: calc(1268 * var(--u)); height: calc(790 * var(--u));
+  display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(var(--rows, 5), 1fr);
+}
+.cp-day {
+  --num: calc(72 * var(--u)); --note: calc(94 * var(--u)); --dot: calc(68 * var(--u));
+  position: relative; border: 0; padding: 0; margin: 0; background: none; color: inherit;
+  font: inherit; cursor: pointer; border-radius: calc(20 * var(--u));
+  -webkit-tap-highlight-color: transparent;
+}
+.rows-6 .cp-day { --num: calc(64 * var(--u)); --note: calc(82 * var(--u)); --dot: calc(59 * var(--u)); }
+.cp-day:active { background: rgba(36, 66, 94, .1); }
+.cp-day.red { color: var(--red); }
+.cp-day b {
+  position: absolute; left: 0; right: 0; top: calc(2 * var(--u));
+  font-size: var(--num); font-weight: 400; text-align: center;
+}
+.cp-day.today b::before {   /* 今天：數字外面畫圈 */
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: calc(var(--num) * 1.42); height: calc(var(--num) * 1.42);
+  transform: translate(-50%, -48%);
+  border-radius: 50%; border: calc(5 * var(--u)) solid var(--mark);
+}
+.cp-dots {
+  position: absolute; left: 0; right: 0; top: var(--dot);
+  display: flex; justify-content: center; gap: calc(8 * var(--u));
+}
+.cp-dots em { width: calc(18 * var(--u)); height: calc(18 * var(--u)); border-radius: 50%; background: var(--mark); box-shadow: 0 0 0 calc(3 * var(--u)) rgba(255, 255, 255, .8); }
+.cp-day.has { background: rgba(224, 87, 127, .13); }   /* 有行程的日期：淡粉底，一眼看得出來 */
+.cp-day small {
+  position: absolute; left: calc(-6 * var(--u)); right: calc(-6 * var(--u)); top: calc(var(--note) - 4 * var(--u));
+  font-size: calc(32 * var(--u)); font-weight: 700; text-align: center; white-space: nowrap; letter-spacing: -.02em;
+}
+.cp-day small + small { top: calc(var(--note) + 30 * var(--u)); }
+.cp-day small.hol { color: var(--red); }
+.cp-day small.fest { color: var(--fest); }
+
+/* ---------- 年份切換 ---------- */
+.year-switch { display: inline-flex; gap: 2px; }
+.year-switch button {
+  border: 0; background: none; cursor: pointer; padding: 0 4px; color: inherit;
+  font-size: clamp(14px, 4.2vw, 18px); font-weight: 700; letter-spacing: .04em; opacity: .45;
+  transition: opacity 160ms, font-size 160ms;
+}
+.year-switch button[aria-pressed="true"] { font-size: clamp(20px, 6vw, 28px); font-weight: 800; opacity: 1; }
+.viewer-year {
+  position: absolute; z-index: 2; right: 60px; top: calc(14px + env(safe-area-inset-top));   /* ✕ 的左邊 */
+  border: 0; border-radius: 999px; padding: 7px 13px; cursor: pointer;
+  font-size: 13px; font-weight: 800; line-height: 1; letter-spacing: .03em;
+  background: rgba(255, 255, 255, .85); color: #24425e;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .2);
+  opacity: 0; transition: opacity var(--dur-fade) var(--ease-out);
+}
+.viewer.is-open.is-settled .viewer-year { opacity: 1; }
+.viewer-year[hidden] { display: none; }
+
+/* ---------- 點日期：當天清單（js/events.js） ---------- */
+.day-sheet {
+  position: absolute; inset: 0; z-index: 5;
+  display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(8, 18, 30, 0); transition: background 220ms var(--ease-out);
+}
+.day-sheet[hidden] { display: none; }
+.day-sheet.is-open { background: rgba(8, 18, 30, .45); }
+.ds-card {
+  width: min(100vw, 480px); max-height: 70dvh; overflow: auto;
+  padding: 16px 16px calc(18px + env(safe-area-inset-bottom));
+  border-radius: 18px 18px 0 0;
+  background: #fbfdff; color: #24425e;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, .25);
+  transform: translateY(100%); transition: transform 260ms var(--ease-out);
+}
+.day-sheet.is-open .ds-card { transform: none; }
+.ds-head { display: flex; align-items: center; gap: 8px; }
+.ds-head h2 { flex: 1; margin: 0; font-size: 17px; }
+.ds-close {
+  width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer;
+  background: #e8eff6; color: #24425e; font-size: 15px;
+}
+.ds-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.ds-tags[hidden] { display: none; }
+.ds-tags span { padding: 3px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.ds-tags .hol { background: #fde8e8; color: #b22828; }
+.ds-tags .fest { background: #e6f0f8; color: #3c6e96; }
+.ds-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.ds-list a {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border-radius: 12px;
+  background: #eef4fa; color: inherit; text-decoration: none;
+}
+.ds-list a:active { background: #dfe9f3; }
+.ds-time { font-size: 15px; font-weight: 800; color: #e0577f; font-variant-numeric: tabular-nums; }
+.ds-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.ds-main b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-main small { font-size: 12px; color: #5b7690; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-go { font-size: 22px; color: #9bb0c4; }
+.ds-empty { margin: 14px 0 0; text-align: center; color: #7d93a8; font-size: 14px; }
+.ds-empty[hidden] { display: none; }
+.ds-add {
+  display: block; margin-top: 14px; padding: 11px; border-radius: 12px;
+  background: #24425e; color: #fff; text-align: center; font-weight: 700; text-decoration: none;
+}
+.ds-add[hidden] { display: none; }
 
 .viewer-motion {
   position: absolute; z-index: 2; left: 12px; top: calc(14px + env(safe-area-inset-top));

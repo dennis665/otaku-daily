@@ -214,7 +214,7 @@
   // 網址帶 #7 直接開 7 月
   const initial = parseInt(location.hash.slice(1), 10);
   if (initial >= 1 && initial <= 12) {
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(null, "", location.pathname + location.search);   // 保留 ?y= 年份
     history.pushState({ month: initial }, "", `#${initial}`);
     requestAnimationFrame(() => open(initial - 1, { pushHistory: false }));
   }

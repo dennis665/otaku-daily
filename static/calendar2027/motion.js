@@ -1,6 +1,6 @@
 /*
  * 單月全畫面的動態（每月一支 15 秒影片）
- * - 影片放在插畫那一層，上面疊一張「只有月曆面板」的透明圖（calendar_panel.py 產生），看起來跟原本的月曆一樣
+ * - 影片放在插畫那一層，月曆面板（js/panel.js 畫的毛玻璃面板）一直疊在最上面，影片播放時面板照樣顯示
  * - 全畫面左上兩個開關，設定記在這台手機（localStorage）：
  *     ✨ 動態：打開才播放影片；關掉就是原本的靜態月曆
  *     🔁 重複：打開會一直重複播放；關掉播完一次停在最後一格
@@ -60,22 +60,19 @@
       video.setAttribute("muted", "");
       video.preload = "none";
       video.disablePictureInPicture = true;
-      const panel = document.createElement("div");
-      panel.className = "slide-panel";
-      panel.innerHTML = `<img alt="" decoding="async" draggable="false">`;
-      frame.append(video, panel);
+      // 月曆面板（js/panel.js 的 .cal-panel）疊在影片上面，所以影片插在面板前面
+      frame.insertBefore(video, frame.querySelector(".cal-panel"));
       video.addEventListener("playing", () => { if (current === i) frame.classList.add("is-playing"); });
       video.addEventListener("ended", () => { if (current === i && prefs.loop) restart(i); });
     }
-    return { frame, video, panel: frame.querySelector(".slide-panel img") };
+    return { frame, video };
   }
 
   function play(i) {
     if (!prefs.on || i < 0 || !MONTHS[i].anim) return;
     if (current !== i) stopAll();
     current = i;
-    const { video, panel } = layer(i);
-    if (!panel.src) panel.src = MONTHS[i].panel;
+    const { video } = layer(i);
     if (!video.src) video.src = MONTHS[i].anim;
     video.play().catch(() => {});   // 省電模式等不允許自動播放時，就維持靜態月曆
   }

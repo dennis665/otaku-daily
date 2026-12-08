@@ -134,6 +134,33 @@ class PlannerTests(TestCase):
         res = self.client.get("/plan/api/itineraries/", secure=True)
         self.assertEqual(res.status_code, 302)
 
+    def test_calendar_items_by_year(self):
+        """年曆用：只回那一年（台灣時間）看得到、沒隱藏、已定時間的行程"""
+        tz = timezone.get_current_timezone()
+        at = lambda *a: timezone.make_aware(timezone.datetime(*a), tz)
+        g = Group.objects.create(name="A團", created_by=self.alice)
+        GroupMember.objects.create(group=g, user=self.alice, is_owner=True)
+        GroupMember.objects.create(group=g, user=self.bob)
+        mine = Itinerary.objects.create(creator=self.alice, title="跨年", date_time=at(2026, 12, 31, 23, 30), location="台北")
+        shared = Itinerary.objects.create(creator=self.bob, title="群組聚餐", date_time=at(2026, 1, 1, 0, 0))
+        shared.groups.add(g)
+        Itinerary.objects.create(creator=self.alice, title="明年", date_time=at(2027, 1, 1, 0, 0))
+        Itinerary.objects.create(creator=self.alice, title="未定")
+        Itinerary.objects.create(creator=self.eve, title="別人的", date_time=at(2026, 5, 1, 12, 0))
+        hidden = Itinerary.objects.create(creator=self.alice, title="隱藏", date_time=at(2026, 6, 1, 12, 0))
+        hidden.hidden_by.add(self.alice)
+
+        self.client.force_login(self.alice)
+        res = self.client.get("/plan/api/calendar/?year=2026", secure=True).json()
+        self.assertEqual([i["title"] for i in res["items"]], ["群組聚餐", "跨年"])
+        last = res["items"][1]
+        self.assertEqual((last["id"], last["date"], last["time"], last["location"], last["groups"]),
+                         (mine.id, "2026-12-31", "23:30", "台北", []))
+        self.assertEqual(res["items"][0]["groups"], ["A團"])
+        self.assertEqual(self.client.get("/plan/api/calendar/?year=abc", secure=True).status_code, 400)
+        self.client.logout()
+        self.assertEqual(self.client.get("/plan/api/calendar/?year=2026", secure=True).status_code, 302)
+
 
 @mock.patch("planner.views.send_to_users")
 class InvitationTests(TestCase):

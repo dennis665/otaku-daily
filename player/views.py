@@ -54,9 +54,10 @@ def city3d(request):
 
 # ---------- 📅 青春之箱 2027 年曆：圖片有版權，放在不公開的卡面庫 calendar2027/，登入才看得到 ----------
 # 原始網頁在 fun/青春之箱/2027日曆網頁（static/calendar2027/ 的四支檔案從那裡複製）
-# 檔名：bg／cover／mXX（大圖）／tXX（縮圖）／pXX（疊在動態上的月曆面板）.webp，aXX.mp4（每月動態影片，720p 無聲）
-CALENDAR_VERSION = 2   # 卡面庫 calendar2027/ 的檔案換掉時加 1，讓手機重新下載
-_CAL_FILE = re.compile(r"^(bg|cover|[mtp](0[1-9]|1[0-2]))\.webp$|^a(0[1-9]|1[0-2])\.mp4$")
+# 檔名：bg／cover／rXX（不含月曆的大圖，月曆面板由 panel.js 依年份畫）／tXX（縮圖）.webp，aXX.mp4（每月動態影片，720p 無聲）
+# 舊的 mXX（含 2027 月曆的大圖）／pXX（月曆面板透明圖）已不使用
+CALENDAR_VERSION = 3   # 卡面庫 calendar2027/ 的檔案換掉時加 1，讓手機重新下載
+_CAL_FILE = re.compile(r"^(bg|cover|[rt](0[1-9]|1[0-2]))\.webp$|^a(0[1-9]|1[0-2])\.mp4$")
 _cal_cache = {}
 
 

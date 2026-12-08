@@ -21,11 +21,14 @@
     @media (min-aspect-ratio: 9/16) { .cal-back { left: calc(50vw - 50dvh * 9 / 16 + 10px); } }
   </style>
   <script>
-    // kind：month 大圖、thumb 縮圖、panel 動態用月曆面板、anim 動態影片（檔名見 player/views.py）
+    // kind：raw 不含月曆的大圖、thumb 縮圖、anim 動態影片（檔名見 player/views.py）；月曆面板由 panel.js 畫
     window.CAL_IMG = function (kind, mm) {
-      var file = { month: "m", thumb: "t", panel: "p", anim: "a" }[kind] + mm + (kind === "anim" ? ".mp4" : ".webp");
+      var file = { raw: "r", thumb: "t", anim: "a" }[kind] + mm + (kind === "anim" ? ".mp4" : ".webp");
       return "{% url 'player:calendar2027_img' 'x.webp' %}".replace("x.webp", file) + "?v={{ v }}";
     };
+    // 行程小幫手：有行程的日期畫小點，點日期看當天行程、新增行程（events.js）
+    window.CAL_EVENTS_URL = "{% url 'planner:calendar_items' %}";
+    window.CAL_PLAN_URL = "{% url 'player:home' %}";
   </script>
 </head>
 <body>
@@ -40,7 +43,7 @@
         <span class="year-num">2027</span>
         <span class="year-sub">青春之箱 年曆</span>
       </header>
-      <ol class="month-grid" id="monthGrid" aria-label="2027 年 12 個月"></ol>
+      <ol class="month-grid" id="monthGrid" aria-label="12 個月"></ol>
     </section>
   </main>
   <a class="cal-back" href="{% url 'player:home' %}" aria-label="回到首頁">←</a>
@@ -54,8 +57,11 @@
     <div class="viewer-dots" id="viewerDots"></div>
   </section>
 
+  <script src="{% static 'calendar2027/holidays.js' %}"></script>
   <script src="{% static 'calendar2027/months.js' %}"></script>
   <script src="{% static 'calendar2027/calendar.js' %}"></script>
+  <script src="{% static 'calendar2027/panel.js' %}"></script>
+  <script src="{% static 'calendar2027/events.js' %}"></script>
   <script src="{% static 'calendar2027/motion.js' %}"></script>
 </body>
 </html>

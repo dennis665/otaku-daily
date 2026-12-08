@@ -192,6 +192,37 @@ def itineraries(request):
 
 
 @login_required
+@require_GET
+def calendar_items(request):
+    """給青春之箱年曆用：某一年（台灣時間）看得到的已定時間行程，精簡欄位，依時間排序"""
+    try:
+        year = int(request.GET.get("year", ""))
+    except ValueError:
+        return _error("年份錯誤")
+    if not 2000 <= year <= 2100:
+        return _error("年份錯誤")
+    tz = timezone.get_current_timezone()
+    start = timezone.make_aware(datetime(year, 1, 1), tz)
+    end = timezone.make_aware(datetime(year + 1, 1, 1), tz)
+    user = request.user
+    qs = (_visible_qs(user).exclude(hidden_by=user)
+          .filter(date_time__gte=start, date_time__lt=end).order_by("date_time"))
+    items = []
+    for it in qs:
+        local = timezone.localtime(it.date_time)
+        items.append({
+            "id": it.id,
+            "title": it.title,
+            "type_label": it.get_activity_type_display(),
+            "date": local.strftime("%Y-%m-%d"),
+            "time": local.strftime("%H:%M"),
+            "location": it.location,
+            "groups": [g.name for g in it.groups.all()],
+        })
+    return JsonResponse({"year": year, "items": items})
+
+
+@login_required
 @require_POST
 def itinerary_update(request, pk):
     it = _get_visible(request, pk)

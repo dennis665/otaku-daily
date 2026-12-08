@@ -722,3 +722,7 @@ body.offline-mode #guide-open, body.offline-mode .guide-hint { display: none !im
 .rm-check { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: .95rem; }
 .rm-cancel { display: block; text-align: center; margin-top: 8px; text-decoration: none; }
 .rm-hint { color: var(--muted); font-size: .78rem; line-height: 1.6; margin: 14px 0 0; }
+
+/* 從年曆點行程進來：那張行程卡片閃一下 */
+.plan-flash { animation: plan-flash 1.6s ease-out 2; }
+@keyframes plan-flash { 0% { box-shadow: 0 0 0 3px #f29bb7; } 100% { box-shadow: 0 0 0 3px transparent; } }

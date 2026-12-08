@@ -6,6 +6,7 @@ app_name = "planner"
 
 urlpatterns = [
     path("api/itineraries/", views.itineraries, name="itineraries"),
+    path("api/calendar/", views.calendar_items, name="calendar_items"),
     path("api/itineraries/<int:pk>/", views.itinerary_update, name="itinerary_update"),
     path("api/itineraries/<int:pk>/delete/", views.itinerary_delete, name="itinerary_delete"),
     path("api/itineraries/<int:pk>/finalize/", views.itinerary_finalize, name="itinerary_finalize"),
