@@ -52,6 +52,10 @@
   <button class="tab" data-tab="gacha" role="tab"{% if "gacha" in hidden_tabs %} hidden{% endif %}><i>🎴</i><span>抽卡 <b id="g-count">…</b></span></button>
   {# 聊天是另一個頁面：用連結，player.js 的分頁切換會略過它（data-tab 只用在分頁設定與離線模式隱藏） #}
   <a class="tab tab-link" data-tab="chat" href="{% url 'chat:home' %}"{% if "chat" in hidden_tabs %} hidden{% endif %}><i>💬</i><span>聊天 <b id="c-count" class="c-unread" hidden></b></span></a>
+  {# 🗓️ 青春之箱 2027 年曆：另一個全螢幕頁面，也用連結 #}
+  <a class="tab tab-link" data-tab="calendar" href="{% url 'player:calendar2027' %}"{% if "calendar" in hidden_tabs %} hidden{% endif %}><i>🗓️</i><span>年曆</span></a>
+  {# 還有沒打開的分頁時才顯示：點了打開 🧩 分頁設定挑要開的分頁（player.js） #}
+  <button class="tab tab-add" id="tab-add" type="button"{% if not hidden_tabs %} hidden{% endif %} aria-label="打開更多分頁"><i>＋</i><span>更多</span></button>
 </nav>
 
 {% if not playlist %}
@@ -176,20 +180,6 @@
       <p class="wk-desc">整座城市都是程式即時蓋出來的：260 位居民在街上生活、電車經過平交道、從清晨到深夜的光影變化。可以點居民跟著他走，或按 🧙 操控芙莉蓮用搖桿散步、跑步、飛行、施展魔法。</p>
       <p class="wk-meta">第一次進入約下載 0.2 MB・建議用近兩三年的手機・手機預設省電模式</p>
       <div class="wk-tags"><span>即時 3D</span><span>可操控</span><span>three.js</span></div>
-    </div>
-  </article>
-  {# 📅 青春之箱 2027 年曆：另開全螢幕頁 /ai/calendar2027/，圖片在不公開的卡面庫、登入才看得到 #}
-  <h3 class="wk-sec">📅 2027 年曆</h3>
-  <article class="wk-card">
-    <a class="wk-city" href="{% url 'player:calendar2027' %}">
-      <img src="{% url 'player:calendar2027_img' 'cover.webp' %}?v={{ calendar_v }}" alt="青春之箱 2027 年曆" loading="lazy" width="960" height="540">
-      <span class="wk-enter">▶ 打開年曆</span>
-    </a>
-    <div class="wk-body">
-      <h3>青春之箱 2027 年曆 <small>Blue Box Calendar</small></h3>
-      <p class="wk-desc">12 個月各一張 AI 插畫月曆，標好台灣的放假日與節日。點任一個月放大成全畫面，左右滑動換月份。</p>
-      <p class="wk-meta">手機直式瀏覽・第一次打開約下載 0.5 MB，看單月時再載入大圖</p>
-      <div class="wk-tags"><span>月曆</span><span>Gemini 插畫</span></div>
     </div>
   </article>
   <h3 class="wk-sec">🎞️ AI 動畫</h3>
@@ -455,7 +445,7 @@
 <div class="sheet-backdrop" id="s-sheet" hidden>
   <div class="sheet">
     <div class="sheet-head"><h3>🧩 分頁設定</h3><button class="icon sm" type="button" data-close aria-label="關閉">✕</button></div>
-    <p class="sheet-sub">要顯示哪些分頁？關掉的分頁不會出現，用不到的功能可以先收起來（隨時可以再打開，資料都會保留）。</p>
+    <p class="sheet-sub">要顯示哪些分頁？打開的分頁會出現在上方的分頁列；用不到的功能可以先關掉（隨時可以再打開，資料都會保留）。</p>
     <div class="tab-toggles" id="s-tabs">
       <label class="toggle-row is-fixed"><span>🎵 音樂</span><small>首頁，固定顯示</small><input type="checkbox" checked disabled></label>
       <label class="toggle-row"><span>🎬 影片</span><input type="checkbox" data-tab="video"></label>
@@ -465,6 +455,7 @@
       <label class="toggle-row"><span>📺 追劇</span><input type="checkbox" data-tab="drama"></label>
       <label class="toggle-row"><span>🎴 抽卡</span><input type="checkbox" data-tab="gacha"></label>
       <label class="toggle-row"><span>💬 聊天</span><input type="checkbox" data-tab="chat"></label>
+      <label class="toggle-row"><span>🗓️ 年曆</span><small>青春之箱 2027</small><input type="checkbox" data-tab="calendar"></label>
     </div>
     <p class="alert" id="s-error" hidden></p>
   </div>

@@ -36,7 +36,6 @@ def home(request):
         "song_aliases": alias_map(),
         "song_owner": is_song_owner(request.user),
         "works": WORKS,
-        "calendar_v": CALENDAR_VERSION,
         "avatar": avatar_url(request.user),   # 帳號按鈕旁的大頭貼（gacha/avatar.py）
     })
 

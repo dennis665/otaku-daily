@@ -32,7 +32,7 @@
 
   // ---------- 分頁切換 ----------
   document.querySelectorAll('.tab').forEach((tab) => {
-    if (tab.matches('a[href]')) return;   // 💬 聊天是連結（另一個頁面），不參與分頁切換
+    if (tab.matches('a[href], .tab-add')) return;   // 💬 聊天、🗓️ 年曆是連結（另一個頁面）、＋ 是開設定，不參與分頁切換
     tab.addEventListener('click', () => {
       document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === tab));
       document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${tab.dataset.tab}`));
@@ -784,11 +784,15 @@
   // ---------- 個人設定：要顯示哪些分頁 ----------
   const tabBtnOf = (name) => document.querySelector(`.tab[data-tab="${name}"]`);
   const toggles = [...document.querySelectorAll('#s-tabs input[data-tab]')];
-  $('s-open').addEventListener('click', () => {
+  const addBtn = $('tab-add');   // 分頁列最後的「＋ 更多」：還有沒打開的分頁才顯示
+  const syncAddBtn = () => { addBtn.hidden = toggles.every((x) => !tabBtnOf(x.dataset.tab).hidden); };
+  const openTabSheet = () => {
     toggles.forEach((cb) => { cb.checked = !tabBtnOf(cb.dataset.tab).hidden; });
     showError('s-error', '');
     openSheet('s-sheet');
-  });
+  };
+  $('s-open').addEventListener('click', openTabSheet);
+  addBtn.addEventListener('click', openTabSheet);
   toggles.forEach((cb) => cb.addEventListener('change', async () => {
     const hidden = toggles.filter((x) => !x.checked).map((x) => x.dataset.tab);
     toggles.forEach((x) => { x.disabled = true; });
@@ -799,6 +803,7 @@
         btn.hidden = !x.checked;
         if (btn.hidden && btn.classList.contains('active')) tabBtnOf('music').click();
       });
+      syncAddBtn();
       showError('s-error', '');
     } catch (err) {
       cb.checked = !cb.checked;
@@ -912,6 +917,8 @@
   const wantTab = params.get('tab') || store.get('tab', 'music');
   if (params.has('tab')) history.replaceState(null, '', location.pathname);
   const tabBtn = document.querySelector(`.tab[data-tab="${wantTab}"]`);
+  // 網址指定的分頁沒打開（例如聊天室的追劇連結、通知）：這次先暫時顯示，不改分頁設定
+  if (tabBtn && tabBtn.hidden && params.has('tab') && !tabBtn.classList.contains('tab-link')) tabBtn.hidden = false;
   if (tabBtn && !tabBtn.hidden && wantTab !== 'music') tabBtn.click();
   applyOfflineMode();
 
@@ -939,6 +946,7 @@
   window.handleAppLink = (url) => {
     const p = new URL(url, location.origin).searchParams;
     const btn = document.querySelector(`.tab[data-tab="${p.get('tab')}"]`);
+    if (btn && btn.hidden && !btn.classList.contains('tab-link')) btn.hidden = false;   // 沒打開的分頁暫時顯示
     if (btn) btn.click();
     window.dispatchEvent(new CustomEvent('app-link', { detail: p }));
   };

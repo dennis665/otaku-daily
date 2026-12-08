@@ -23,7 +23,7 @@
   });
 
   // 切換分頁：離開 AI 動畫就暫停
-  document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => {
+  document.querySelectorAll('.tab:not(.tab-add)').forEach((tab) => tab.addEventListener('click', () => {
     if (tab.dataset.tab !== 'works') vids.forEach((v) => v.pause());
   }));
   // 音樂開始播時也暫停作品（例如從鎖定畫面按播放）

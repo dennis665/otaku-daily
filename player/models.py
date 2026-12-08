@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import models
 
 # 可以由使用者自己關閉的分頁（音樂是首頁，固定顯示）
-HIDEABLE_TABS = ("video", "works", "events", "plan", "drama", "gacha", "chat")
+HIDEABLE_TABS = ("video", "works", "events", "plan", "drama", "gacha", "chat", "calendar")
 
 
 class UserPrefs(models.Model):
@@ -16,7 +16,9 @@ class UserPrefs(models.Model):
     @classmethod
     def hidden_for(cls, user):
         p = cls.objects.filter(user=user).first()
-        return [t for t in (p.hidden_tabs if p else []) if t in HIDEABLE_TABS]
+        if p is None:   # 還沒設定過：預設只顯示音樂，其他分頁用分頁列最後的「＋」打開
+            return list(HIDEABLE_TABS)
+        return [t for t in p.hidden_tabs if t in HIDEABLE_TABS]
 
 
 class Playlist(models.Model):

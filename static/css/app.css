@@ -60,7 +60,11 @@ body.auth { display: grid; place-items: center; max-width: none; background: rad
 .u-item:hover, .u-item:focus-visible { background: var(--bg2); outline: none; }
 .u-item[hidden] { display: none; }
 .u-logout { color: var(--muted); border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; margin-top: 4px; }
-.tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; background: var(--bg2); padding: 5px; border-radius: 14px; margin-bottom: 16px; }
+/* 分頁列：一排最多 5 格，多的自動換到第 2 排；分頁少時撐滿一排 */
+.tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(58px, calc((100% - 24px) / 5)), 1fr)); gap: 6px;
+  background: var(--bg2); padding: 5px; border-radius: 14px; margin-bottom: 16px; }
+.tab-add { color: var(--muted); border: 1px dashed var(--line); }
+.tab-add i { opacity: .8; }
 .tab { border: 0; background: transparent; color: var(--muted); padding: 10px; border-radius: 10px; cursor: pointer; }
 .tab b { font-size: .75rem; background: var(--line); border-radius: 99px; padding: 1px 8px; margin-left: 4px; }
 .tab-link { text-decoration: none; }
@@ -460,7 +464,7 @@ body.sheet-open { overflow: hidden; }
 .m-list-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
 .empty.sm { font-size: .85rem; margin: 6px 0 12px; }
 /* 離線模式：只留音樂分頁的歌單與存在手機的歌 */
-body.offline-mode .tabs .tab:not([data-tab="music"]):not([data-tab="gacha"]),
+body.offline-mode .tabs .tab:not([data-tab="music"]):not([data-tab="gacha"]), body.offline-mode #tab-add,
 body.offline-mode .tab[data-tab="gacha"] b, body.offline-mode #g-draw, body.offline-mode .g-views .chip[data-g="draw"],
 body.offline-mode #g-local-clear,
 body.offline-mode #u-menu, body.offline-mode .u-btn i,
