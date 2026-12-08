@@ -1,0 +1,58 @@
+{% load static %}<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#cfe6f5">
+  <title>青春之箱 2027 年曆｜Ukiyo</title>
+  <link rel="icon" type="image/png" sizes="48x48" href="{% static 'icons/favicon-48.png' %}">
+  {# 年曆程式原始檔在 fun/青春之箱/2027日曆網頁，圖片由 /ai/calendar2027/img/ 從不公開的卡面庫讀取 #}
+  <link rel="stylesheet" href="{% static 'calendar2027/calendar.css' %}">
+  <style>
+    .cal-back {
+      position: fixed; z-index: 5; left: 10px; top: calc(10px + env(safe-area-inset-top));
+      width: 38px; height: 38px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: rgba(255, 255, 255, .7); color: #24425e;
+      font-size: 20px; font-weight: 700; text-decoration: none;
+      box-shadow: 0 2px 10px rgba(30, 60, 90, .18);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    }
+    @media (min-aspect-ratio: 9/16) { .cal-back { left: calc(50vw - 50dvh * 9 / 16 + 10px); } }
+  </style>
+  <script>
+    window.CAL_IMG = function (kind, mm) {
+      return "{% url 'player:calendar2027_img' 'x.webp' %}".replace("x.webp", (kind === "month" ? "m" : "t") + mm + ".webp") + "?v={{ v }}";
+    };
+  </script>
+</head>
+<body>
+  <main class="stage" id="stage" data-state="overview">
+    <div class="layer layer-bg" aria-hidden="true">
+      <img class="bg-img" src="{% url 'player:calendar2027_img' 'bg.webp' %}?v={{ v }}" alt="" onerror="this.remove()">
+    </div>
+    <div class="layer layer-cast" aria-hidden="true"></div>
+    <div class="layer layer-fx" aria-hidden="true"></div>
+    <section class="layer layer-ui">
+      <header class="year-title">
+        <span class="year-num">2027</span>
+        <span class="year-sub">青春之箱 年曆</span>
+      </header>
+      <ol class="month-grid" id="monthGrid" aria-label="2027 年 12 個月"></ol>
+    </section>
+  </main>
+  <a class="cal-back" href="{% url 'player:home' %}?tab=works" aria-label="回到 AI 創作">←</a>
+
+  <section class="viewer" id="viewer" aria-hidden="true" aria-label="單月日曆">
+    <div class="viewer-backdrop"></div>
+    <div class="viewer-track" id="viewerTrack"></div>
+    <button class="viewer-btn viewer-close" id="btnClose" aria-label="回到全年">✕</button>
+    <button class="viewer-btn viewer-prev" id="btnPrev" aria-label="上個月">‹</button>
+    <button class="viewer-btn viewer-next" id="btnNext" aria-label="下個月">›</button>
+    <div class="viewer-dots" id="viewerDots"></div>
+  </section>
+
+  <script src="{% static 'calendar2027/months.js' %}"></script>
+  <script src="{% static 'calendar2027/calendar.js' %}"></script>
+</body>
+</html>

@@ -1,0 +1,186 @@
+/* ===== 動畫參數：之後調整轉場只要改這裡 ===== */
+:root {
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --dur-open: 460ms;     /* 格子 → 全畫面 */
+  --dur-slide: 380ms;    /* 單月左右切換 */
+  --dur-bg-pan: 20s;     /* 總覽背景左右滑一趟的時間 */
+  --dur-fade: 300ms;
+
+  /* 舞台：手機直式；桌機上維持 9:16 置中 */
+  --sh: 100dvh;
+  --sw: min(100vw, calc(100dvh * 9 / 16));
+  --gap: 8px;
+  --pad: 12px;
+  /* 格子大小同時受寬度與高度限制（格子區佔畫面下方約 54%，上方留給角色合照） */
+  --cw: min(calc((var(--sw) - 2 * var(--pad) - 3 * var(--gap)) / 4),
+            calc((var(--sh) * .54 - 2 * var(--gap)) / 3 * 9 / 16));
+  --img-ratio: 1080 / 1935;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%;
+  background: #0d1b2a;
+  font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+body { display: grid; place-items: center; overflow: hidden; }
+button { font: inherit; }
+
+/* ===== 總覽舞台 ===== */
+.stage {
+  position: relative;
+  width: var(--sw); height: var(--sh);
+  overflow: hidden;
+  background: linear-gradient(180deg, #fde7ee 0%, #e9f2fb 38%, #cfe6f5 70%, #b9d9ef 100%);
+  transition: filter var(--dur-open) var(--ease-out);
+}
+.stage[data-state="detail"] { filter: blur(2px) brightness(.85); }
+
+.layer { position: absolute; inset: 0; }
+.layer-bg .bg-img {
+  width: 100%; height: 100%; object-fit: cover; object-position: 50% 0%; display: block;
+  /* 手機畫面比背景圖窄，兩側會被裁掉：讓背景左右緩慢來回滑動，所有角色都看得到 */
+  animation: bg-pan var(--dur-bg-pan, 20s) ease-in-out infinite alternate;
+}
+@keyframes bg-pan {
+  0%   { object-position: 0% 0%; }
+  100% { object-position: 100% 0%; }
+}
+.layer-cast, .layer-fx { pointer-events: none; }
+
+.layer-ui {
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+  padding: 0 var(--pad) calc(var(--pad) + env(safe-area-inset-bottom));
+}
+.year-title {
+  position: absolute; left: 50%; top: calc(10px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  white-space: nowrap;
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .55);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  color: #24425e;
+  box-shadow: 0 2px 10px rgba(30, 60, 90, .12);
+}
+.year-num { font-size: clamp(20px, 6vw, 28px); font-weight: 800; letter-spacing: .06em; }
+.year-sub { font-size: clamp(11px, 3.2vw, 14px); font-weight: 600; opacity: .8; }
+
+.month-grid {
+  list-style: none; margin: 0; padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, var(--cw));
+  gap: var(--gap);
+}
+.month-card {
+  position: relative;
+  width: var(--cw);
+  aspect-ratio: var(--img-ratio);
+  border: 0; padding: 0; margin: 0;
+  border-radius: 8px; overflow: hidden;
+  background: rgba(255, 255, 255, .5);
+  box-shadow: 0 3px 10px rgba(20, 50, 80, .25), 0 0 0 1.5px rgba(255, 255, 255, .85);
+  cursor: pointer;
+  transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+  /* 之後做進場動畫：用 --i（0~11）錯開延遲 */
+  animation: card-in 520ms var(--ease-out) both;
+  animation-delay: calc(var(--i) * 40ms + 120ms);
+}
+.month-card:active { transform: scale(.95); }
+@media (hover: hover) { .month-card:hover { transform: translateY(-3px); } }
+.month-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.month-card .badge {
+  position: absolute; left: 4px; top: 4px;
+  min-width: 22px; padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .88);
+  color: #24425e; font-size: 11px; font-weight: 800; line-height: 16px; text-align: center;
+}
+.month-card.is-source { visibility: hidden; }   /* 展開期間隱藏原格子，看起來像同一張卡飛出去 */
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(14px) scale(.94); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ===== 單月全畫面 ===== */
+.viewer {
+  position: fixed; inset: 0; z-index: 10;
+  visibility: hidden; pointer-events: none;
+}
+.viewer.is-open { visibility: visible; pointer-events: auto; }
+.viewer-backdrop {
+  position: absolute; inset: 0;
+  background: rgba(8, 18, 30, .88);
+  opacity: 0; transition: opacity var(--dur-open) var(--ease-out);
+}
+.viewer.is-open .viewer-backdrop { opacity: 1; }
+
+.viewer-track {
+  position: absolute; inset: 0;
+  display: flex;
+  transform: translate3d(calc(var(--index, 0) * -100%), 0, 0);
+  transition: transform var(--dur-slide) var(--ease-out);
+  touch-action: pan-y;
+}
+.viewer-track.is-dragging { transition: none; }
+.slide {
+  flex: 0 0 100%; height: 100%;
+  display: grid; place-items: center;
+  position: relative; overflow: hidden;
+}
+.slide-blur {                       /* 桌機寬螢幕時，兩側用同張圖模糊填滿 */
+  position: absolute; inset: -40px;
+  background: center / cover no-repeat;
+  filter: blur(28px) brightness(.6);
+  opacity: 0; transition: opacity var(--dur-fade);
+}
+.viewer.is-open .slide-blur { opacity: 1; }
+.slide-frame {
+  position: relative;
+  width: min(100vw, calc(100dvh * var(--img-ratio)));
+  aspect-ratio: var(--img-ratio);
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.slide-frame img { width: 100%; height: 100%; display: block; object-fit: cover; user-select: none; -webkit-user-drag: none; }
+
+.viewer-btn {
+  position: absolute; z-index: 2;
+  width: 40px; height: 40px; border-radius: 50%;
+  border: 0; cursor: pointer;
+  background: rgba(255, 255, 255, .78);
+  color: #24425e; font-size: 22px; line-height: 40px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+  opacity: 0; transition: opacity var(--dur-fade) var(--ease-out);
+}
+.viewer.is-open.is-settled .viewer-btn { opacity: 1; }
+.viewer-close { top: calc(12px + env(safe-area-inset-top)); right: 12px; font-size: 18px; }
+.viewer-prev, .viewer-next { top: 50%; margin-top: -20px; font-size: 28px; }
+.viewer-prev { left: 8px; }
+.viewer-next { right: 8px; }
+.viewer-btn[disabled] { opacity: 0 !important; pointer-events: none; }
+
+.viewer-dots {
+  position: absolute; z-index: 2; left: 0; right: 0;
+  top: calc(28px + env(safe-area-inset-top));
+  display: flex; justify-content: center; gap: 6px;
+  opacity: 0; transition: opacity var(--dur-fade);
+}
+.viewer.is-open.is-settled .viewer-dots { opacity: 1; }
+.viewer-dots span {
+  width: 6px; height: 6px; border-radius: 3px;
+  background: rgba(255, 255, 255, .5);
+  transition: width 200ms var(--ease-out), background 200ms;
+}
+.viewer-dots span.on { width: 18px; background: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-open: 1ms; --dur-slide: 1ms; --dur-fade: 1ms; }
+  .month-card { animation: none; }
+  .layer-bg .bg-img { animation: none; object-position: 50% 0%; }
+}

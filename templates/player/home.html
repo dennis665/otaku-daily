@@ -178,6 +178,20 @@
       <div class="wk-tags"><span>即時 3D</span><span>可操控</span><span>three.js</span></div>
     </div>
   </article>
+  {# 📅 青春之箱 2027 年曆：另開全螢幕頁 /ai/calendar2027/，圖片在不公開的卡面庫、登入才看得到 #}
+  <h3 class="wk-sec">📅 2027 年曆</h3>
+  <article class="wk-card">
+    <a class="wk-city" href="{% url 'player:calendar2027' %}">
+      <img src="{% url 'player:calendar2027_img' 'cover.webp' %}?v={{ calendar_v }}" alt="青春之箱 2027 年曆" loading="lazy" width="960" height="540">
+      <span class="wk-enter">▶ 打開年曆</span>
+    </a>
+    <div class="wk-body">
+      <h3>青春之箱 2027 年曆 <small>Blue Box Calendar</small></h3>
+      <p class="wk-desc">12 個月各一張 AI 插畫月曆，標好台灣的放假日與節日。點任一個月放大成全畫面，左右滑動換月份。</p>
+      <p class="wk-meta">手機直式瀏覽・第一次打開約下載 0.5 MB，看單月時再載入大圖</p>
+      <div class="wk-tags"><span>月曆</span><span>Gemini 插畫</span></div>
+    </div>
+  </article>
   <h3 class="wk-sec">🎞️ AI 動畫</h3>
   {% for w in works %}
   <article class="wk-card">

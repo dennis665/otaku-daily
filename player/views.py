@@ -36,6 +36,7 @@ def home(request):
         "song_aliases": alias_map(),
         "song_owner": is_song_owner(request.user),
         "works": WORKS,
+        "calendar_v": CALENDAR_VERSION,
         "avatar": avatar_url(request.user),   # 帳號按鈕旁的大頭貼（gacha/avatar.py）
     })
 
@@ -50,6 +51,33 @@ _guide_cache = {}
 def city3d(request):
     """🏙️ 3D 城市《夕陽山城》：three.js 即時產生的城市（原始專案是 dennis/city_3D，打包到 static/city3d/）"""
     return render(request, "player/city3d.html")
+
+
+# ---------- 📅 青春之箱 2027 年曆：圖片有版權，放在不公開的卡面庫 calendar2027/，登入才看得到 ----------
+# 原始網頁在 fun/青春之箱/2027日曆網頁（static/calendar2027/ 的三支檔案從那裡複製）
+CALENDAR_VERSION = 1   # 卡面庫 calendar2027/ 的圖換掉時加 1，讓手機重新下載
+_CAL_FILE = re.compile(r"^(bg|cover|[mt](0[1-9]|1[0-2]))\.webp$")
+_cal_cache = {}
+
+
+@login_required
+def calendar2027(request):
+    return render(request, "player/calendar2027.html", {"v": CALENDAR_VERSION})
+
+
+@login_required
+def calendar2027_img(request, name):
+    if not _CAL_FILE.match(name):
+        raise Http404
+    if name not in _cal_cache:
+        from gacha import cards
+        try:
+            _cal_cache[name] = cards.read_file(f"calendar2027/{name}")
+        except Exception:
+            raise Http404
+    res = HttpResponse(_cal_cache[name], content_type="image/webp")
+    res["Cache-Control"] = "private, max-age=604800"
+    return res
 
 
 @login_required
