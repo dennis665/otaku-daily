@@ -206,6 +206,7 @@
 
   // 手機返回鍵／瀏覽器上一頁 = 關閉全畫面
   addEventListener("popstate", () => {
+    if (window.AohakoCalendar && window.AohakoCalendar.leaving) return;   // 正要換到行程頁（events.js），不播關閉動畫
     const m = parseInt(location.hash.slice(1), 10);
     if (m >= 1 && m <= 12) { if (index === -1) open(m - 1, { pushHistory: false }); else go(m - 1 - index); }
     else if (index !== -1) close({ fromHistory: true });
@@ -213,11 +214,17 @@
 
   // 網址帶 #7 直接開 7 月
   const initial = parseInt(location.hash.slice(1), 10);
-  if (initial >= 1 && initial <= 12) {
+  // 重新整理或從別頁退回來時，這一筆本來就是我們放的（後面已有全年那一筆），不要再多放，否則返回鍵要按很多下
+  const st = history.state;
+  if (st && st.month === initial) {
+    if (st.daySheet) history.back();   // 當天清單已經不在了，退回到月份那一筆
+    requestAnimationFrame(() => open(initial - 1, { pushHistory: false }));
+  } else if (initial >= 1 && initial <= 12) {
     history.replaceState(null, "", location.pathname + location.search);   // 保留 ?y= 年份
     history.pushState({ month: initial }, "", `#${initial}`);
     requestAnimationFrame(() => open(initial - 1, { pushHistory: false }));
   }
 
-  window.AohakoCalendar = { open, close, go, get month() { return index + 1; } };
+  // leaving：events.js 換到行程頁前先退回全年那一筆，期間的 popstate 不處理
+  window.AohakoCalendar = { open, close, go, leaving: false, get month() { return index + 1; } };
 })();

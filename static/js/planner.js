@@ -389,7 +389,7 @@
       .then(async () => {
         // 先讀好最新行程再關表單，不要在重新讀取前閃一下「還沒有行程」
         view = body.date_time ? 'upcoming' : 'tbd';
-        // 從年曆來的直接換回年曆（不先關表單：關表單時 backclose.js 會 history.back()，會把換頁取消掉）
+        // 從年曆來的關掉表單後換回年曆（回到行程那個月）
         if (fromCalendar) { backToCalendar(body.date_time); return; }
         await reload();
         closeSheet('p-sheet');
@@ -545,11 +545,35 @@
   // 從青春之箱年曆點日期進來：?tab=plan&from=cal&new=2026-12-24（新增那天的行程）或 &item=12（打開那筆行程）
   const launch = window.appLaunchParams;
   const fromCalendar = Boolean(launch && launch.get('from') === 'cal');
+  // 年曆用 location.replace 換到這裡，這裡存檔或取消也用 replace 換回去，瀏覽紀錄只留「首頁 → 年曆」。
+  // 表單打開時 backclose.js 多放了一筆，要等它退掉（popstate）才能換頁，否則 history.back() 會把換頁取消。
+  let calMonth = (launch && launch.get('ym')) || '';
+  let leavingCal = false;
+  function calUrl() {
+    const m = /^(\d{4})-(\d{2})/.exec(calMonth);
+    return m ? `/ai/calendar2027/?y=${m[1]}#${Number(m[2])}` : '/ai/calendar2027/';
+  }
   function backToCalendar(dateTime) {
-    const m = /^(\d{4})-(\d{2})/.exec(dateTime || '');
-    location.replace(m ? `/ai/calendar2027/?y=${m[1]}#${Number(m[2])}` : '/ai/calendar2027/');
+    if (dateTime) calMonth = dateTime;
+    const open = ['p-sheet', 'e-sheet'].find((id) => !$(id).hidden);
+    if (open) closeSheet(open);   // 下面的觀察者接手換頁
+    else leaveCalendar();
+  }
+  function leaveCalendar() {
+    if (leavingCal) return;
+    leavingCal = true;
+    if (!(history.state && history.state.ukiyoSheet)) { location.replace(calUrl()); return; }
+    let done = false;
+    const go = () => { if (!done) { done = true; location.replace(calUrl()); } };
+    window.addEventListener('popstate', go, { once: true });
+    setTimeout(go, 800);
   }
   if (fromCalendar) {
+    // 從年曆開的表單一關掉（存檔、取消、✕、返回鍵）就回年曆
+    const watch = (id) => new MutationObserver(() => { if ($(id).hidden) leaveCalendar(); })
+      .observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+    watch('p-sheet');
+    watch('e-sheet');
     const day = launch.get('new');
     const itemId = launch.get('item');
     const expDay = launch.get('newexp');     // 新增固定消費，帶入那天（每月 X 號）
