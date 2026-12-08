@@ -50,6 +50,7 @@
   <button class="tab" data-tab="plan" role="tab"{% if "plan" in hidden_tabs %} hidden{% endif %}><i>📅</i><span>行程 <b id="p-count">…</b></span></button>
   <button class="tab" data-tab="drama" role="tab"{% if "drama" in hidden_tabs %} hidden{% endif %}><i>📺</i><span>追劇 <b id="d-count">…</b></span></button>
   <button class="tab" data-tab="gacha" role="tab"{% if "gacha" in hidden_tabs %} hidden{% endif %}><i>🎴</i><span>抽卡 <b id="g-count">…</b></span></button>
+  <button class="tab" data-tab="wheel" role="tab"{% if "wheel" in hidden_tabs %} hidden{% endif %}><i>🎡</i><span>轉盤</span></button>
   {# 聊天是另一個頁面：用連結，player.js 的分頁切換會略過它（data-tab 只用在分頁設定與離線模式隱藏） #}
   <a class="tab tab-link" data-tab="chat" href="{% url 'chat:home' %}"{% if "chat" in hidden_tabs %} hidden{% endif %}><i>💬</i><span>聊天 <b id="c-count" class="c-unread" hidden></b></span></a>
   {# 🗓️ 青春之箱 2027 年曆：另一個全螢幕頁面，也用連結 #}
@@ -256,7 +257,6 @@
     <button class="chip" data-g="shop" type="button">🛒 星塵商店</button>
     <button class="chip" data-g="ach" type="button">🏆 成就</button>
     <button class="chip" data-g="quiz" type="button">🎯 問答</button>
-    <button class="chip" data-g="wheel" type="button">🎡 轉盤</button>
   </div>
   <div id="g-draw">
     {# 限定抽卡：新抽卡動畫上市，每部作品一次必中 SSR 以上 #}
@@ -341,8 +341,11 @@
     <h3 class="g-h" id="q-hist-h" hidden>📜 今天的作答紀錄</h3>
     <div class="g-quiz-hist" id="q-hist"></div>
   </div>
-  {# 決定轉盤：項目自己輸入；主題用下拉選一部上架作品（配色、中心 logo、背景放代表全圖；轉動時播該作品的抽卡動畫，播完才出結果）（wheel.js） #}
-  <div id="g-wheel" class="wh" hidden>
+</section>
+
+<section id="panel-wheel" class="panel">
+  {# 🎡 決定轉盤（獨立分頁）：項目自己輸入；主題用下拉選一部上架作品（配色、中心 logo、背景放代表全圖；轉動時播該作品的抽卡動畫，播完才出結果）（wheel.js） #}
+  <div id="g-wheel" class="wh">
     <div class="wh-stage" id="wh-stage">
       <div class="wh-art" id="wh-art" aria-hidden="true"></div>
       <video class="wh-bg" id="wh-bg" muted playsinline preload="none" aria-hidden="true"></video>
@@ -477,6 +480,7 @@
       <label class="toggle-row"><span>📅 行程</span><input type="checkbox" data-tab="plan"></label>
       <label class="toggle-row"><span>📺 追劇</span><input type="checkbox" data-tab="drama"></label>
       <label class="toggle-row"><span>🎴 抽卡</span><input type="checkbox" data-tab="gacha"></label>
+      <label class="toggle-row"><span>🎡 轉盤</span><input type="checkbox" data-tab="wheel"></label>
       <label class="toggle-row"><span>💬 聊天</span><input type="checkbox" data-tab="chat"></label>
       <label class="toggle-row"><span>🗓️ 年曆</span><small>青春之箱 2027</small><input type="checkbox" data-tab="calendar"></label>
     </div>

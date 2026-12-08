@@ -128,6 +128,21 @@ def status(request):
     return _json(_status_json(request.user))
 
 
+@login_required
+@require_GET
+def wheel(request):
+    """🎡 轉盤分頁用的主題作品（有設定轉盤主題的上架作品，追的排前面）；不碰抽券與活動，抽卡分頁關掉也能用"""
+    works = []
+    for w, _followed in service.pick_works(request.user):
+        theme = cards.wheel_theme(w)
+        if not theme:
+            continue
+        back, anim, anim_ssr = _work_media(w)
+        works.append({"id": w.id, "title": w.franchise.name if w.franchise else w.title, "image": f"{back}&w=240" if back else _cover(w),
+                      "card_back": back, "anim": anim, "anim_ssr": anim_ssr, "wheel": theme})
+    return _json({"works": works})
+
+
 def _pulled(user, pairs):
     owned = {o.card_id: o for o in OwnedCard.objects.filter(user=user, card_id__in=[p.card_id for p, _ in pairs])}
     memo = {}

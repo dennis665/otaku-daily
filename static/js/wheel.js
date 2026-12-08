@@ -1,10 +1,10 @@
-// 決定轉盤（抽卡分頁的「🎡 轉盤」）：項目自己輸入；下拉選一部上架作品當主題，
+// 🎡 決定轉盤（獨立分頁「轉盤」）：項目自己輸入；下拉選一部上架作品當主題，
 // 轉盤配色、外框、中心 logo、扇形 logo 浮水印與背景（該作品代表全圖）都跟著換；按下轉動時隨機播放該作品的抽卡動畫，播完才出結果。設定存在這台手機（localStorage）
 (() => {
   const $ = (id) => document.getElementById(id);
   const box = $('g-wheel');
   if (!box) return;
-  const panel = $('panel-gacha');
+  const panel = $('panel-wheel');
   const canvas = $('wh-canvas');
   const ctx = canvas.getContext('2d');
   const video = $('wh-bg');
@@ -52,7 +52,7 @@
     $('wh-art').style.backgroundImage = art ? `url("${art}")` : '';
     draw();
   }
-  function visible() { return !box.hidden && panel.classList.contains('active') && document.visibilityState === 'visible'; }
+  function visible() { return panel.classList.contains('active') && document.visibilityState === 'visible'; }
   function playBg() {
     if (!visible() && !video.paused) video.pause();   // 切走分頁時先停，結果照樣在時間到時出來
   }
@@ -297,16 +297,29 @@
   $('wh-result').addEventListener('click', (ev) => { if (ev.target.id === 'wh-result') $('wh-result').hidden = true; });
 
   // ---------- 資料與顯示時機 ----------
-  window.addEventListener('gacha-status', (ev) => {
-    works = ((ev.detail && ev.detail.works) || []).filter((w) => w.wheel);
-    const sel = $('wh-theme');
-    sel.innerHTML = '';
-    works.forEach((w) => sel.append(new Option(w.title, String(w.id))));
-    applyTheme();
-  });
-  window.addEventListener('gacha-view', () => playBg());
+  // 主題作品清單：第一次打開轉盤分頁時才向伺服器讀取（/gacha/api/wheel/，抽卡分頁關掉也能用）
+  let loaded = null;
+  function loadWorks() {
+    if (loaded || navigator.onLine === false) return loaded;
+    loaded = fetch('/gacha/api/wheel/', { credentials: 'same-origin' })
+      .then((res) => { if (!res.ok) throw new Error(); return res.json(); })
+      .then((data) => {
+        works = (data.works || []).filter((w) => w.wheel);
+        const sel = $('wh-theme');
+        sel.innerHTML = '';
+        works.forEach((w) => sel.append(new Option(w.title, String(w.id))));
+        applyTheme();
+      })
+      .catch(() => { loaded = null; $('wh-hint').textContent = '主題讀取失敗，轉盤仍可使用，稍後再切回來重試'; });
+    return loaded;
+  }
+  function onShow() {
+    playBg();
+    if (panel.classList.contains('active')) loadWorks();
+  }
   document.addEventListener('visibilitychange', playBg);
-  new MutationObserver(playBg).observe(panel, { attributes: true, attributeFilter: ['class', 'hidden'] });
+  new MutationObserver(onShow).observe(panel, { attributes: true, attributeFilter: ['class'] });
+  onShow();
   lights();
   paintSets();
   draw();

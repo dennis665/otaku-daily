@@ -207,6 +207,22 @@ class GachaApiTests(TestCase):
         album = self.client.get("/gacha/api/album/").json()
         self.assertEqual(album["works"][0]["total"], 4)   # 這部作品的所有卡都列出（沒抽到的顯示剪影）
 
+    def test_wheel_api_lists_only_themed_works(self):
+        user = User.objects.create_user("wheel", password="pw-123456")
+        w = make_work(10, "葬送的芙莉蓮")
+        make_work(11, "沒有主題")
+        self.client.force_login(user)
+        old = cards._state.get("wheel")
+        cards._state["wheel"] = {"10": {"logo": "logos/logo_10.webp", "bg": "#112233", "accent": "bad"}}
+        try:
+            res = self.client.get("/gacha/api/wheel/").json()
+        finally:
+            cards._state["wheel"] = old
+        self.assertEqual([x["id"] for x in res["works"]], [w.id])
+        self.assertEqual(res["works"][0]["wheel"], {"logo": "/gacha/img/logos/logo_10.webp", "bg": "#112233", "accent": "#ff6fae"})
+        self.assertFalse(GachaState.objects.filter(user=user).exists())   # 不碰抽券與活動
+        self.assertEqual(self.client.post("/gacha/api/wheel/").status_code, 405)
+
     def test_task_claim_api(self):
         user = User.objects.create_user("cat", password="pw-123456")
         self.client.force_login(user)

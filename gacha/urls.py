@@ -6,6 +6,7 @@ app_name = "gacha"
 
 urlpatterns = [
     path("api/status/", views.status, name="status"),
+    path("api/wheel/", views.wheel, name="wheel"),
     path("api/pull/", views.pull, name="pull"),
     path("api/heartbeat/", views.heartbeat, name="heartbeat"),
     path("api/task/claim/", views.claim_task, name="claim_task"),
