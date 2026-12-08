@@ -149,6 +149,35 @@ button { font: inherit; }
 }
 .slide-frame img { width: 100%; height: 100%; display: block; object-fit: cover; user-select: none; -webkit-user-drag: none; }
 
+/* ---------- 單月動態（js/motion.js）：影片＋月曆面板，播放時才淡入蓋住靜態圖 ---------- */
+.slide-video, .slide-panel { position: absolute; opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-fade-motion, 400ms) var(--ease-out); }
+.slide-video { inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* 面板位置：原圖 1536×2752 上的 x=74, y=1516, 寬 1388, 高 1160（calendar_panel.py） */
+.slide-panel {
+  left: 4.818%; top: 55.087%; width: 90.365%; height: 42.151%;
+  border-radius: 3.46% / 4.14%; overflow: hidden;
+  backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+}
+.slide-panel img { width: 100%; height: 100%; display: block; }
+.slide-frame.is-playing .slide-video, .slide-frame.is-playing .slide-panel { opacity: 1; }
+
+.viewer-motion {
+  position: absolute; z-index: 2; left: 12px; top: calc(14px + env(safe-area-inset-top));
+  display: flex; gap: 6px;
+  opacity: 0; transition: opacity var(--dur-fade) var(--ease-out);
+}
+.viewer.is-open.is-settled .viewer-motion { opacity: 1; }
+.viewer-motion button {
+  border: 0; border-radius: 999px; padding: 7px 11px; cursor: pointer;
+  font-size: 13px; font-weight: 700; line-height: 1;
+  background: rgba(255, 255, 255, .45); color: rgba(36, 66, 94, .75);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .2);
+  transition: background 160ms, color 160ms;
+}
+.viewer-motion button[aria-pressed="true"] { background: rgba(255, 255, 255, .92); color: #24425e; }
+.viewer-motion button:disabled { opacity: .4; cursor: default; }
+
 .viewer-btn {
   position: absolute; z-index: 2;
   width: 40px; height: 40px; border-radius: 50%;
@@ -167,7 +196,7 @@ button { font: inherit; }
 
 .viewer-dots {
   position: absolute; z-index: 2; left: 0; right: 0;
-  top: calc(28px + env(safe-area-inset-top));
+  bottom: calc(10px + env(safe-area-inset-bottom));   /* 上方留給動態開關 */
   display: flex; justify-content: center; gap: 6px;
   opacity: 0; transition: opacity var(--dur-fade);
 }
@@ -183,4 +212,5 @@ button { font: inherit; }
   :root { --dur-open: 1ms; --dur-slide: 1ms; --dur-fade: 1ms; }
   .month-card { animation: none; }
   .layer-bg .bg-img { animation: none; object-position: 50% 0%; }
+  :root { --dur-fade-motion: 1ms; }
 }

@@ -53,9 +53,10 @@ def city3d(request):
 
 
 # ---------- 📅 青春之箱 2027 年曆：圖片有版權，放在不公開的卡面庫 calendar2027/，登入才看得到 ----------
-# 原始網頁在 fun/青春之箱/2027日曆網頁（static/calendar2027/ 的三支檔案從那裡複製）
-CALENDAR_VERSION = 1   # 卡面庫 calendar2027/ 的圖換掉時加 1，讓手機重新下載
-_CAL_FILE = re.compile(r"^(bg|cover|[mt](0[1-9]|1[0-2]))\.webp$")
+# 原始網頁在 fun/青春之箱/2027日曆網頁（static/calendar2027/ 的四支檔案從那裡複製）
+# 檔名：bg／cover／mXX（大圖）／tXX（縮圖）／pXX（疊在動態上的月曆面板）.webp，aXX.mp4（每月動態影片，720p 無聲）
+CALENDAR_VERSION = 2   # 卡面庫 calendar2027/ 的檔案換掉時加 1，讓手機重新下載
+_CAL_FILE = re.compile(r"^(bg|cover|[mtp](0[1-9]|1[0-2]))\.webp$|^a(0[1-9]|1[0-2])\.mp4$")
 _cal_cache = {}
 
 
@@ -74,8 +75,31 @@ def calendar2027_img(request, name):
             _cal_cache[name] = cards.read_file(f"calendar2027/{name}")
         except Exception:
             raise Http404
-    res = HttpResponse(_cal_cache[name], content_type="image/webp")
+    ctype = "video/mp4" if name.endswith(".mp4") else "image/webp"
+    res = _range_response(request, _cal_cache[name], ctype)
     res["Cache-Control"] = "private, max-age=604800"
+    return res
+
+
+def _range_response(request, data, ctype):
+    """影片支援分段讀取（iPhone 播放影片一定要）；圖片或沒有 Range 時回整個檔案"""
+    size = len(data)
+    m = re.match(r"bytes=(\d*)-(\d*)$", request.headers.get("Range", ""))
+    if m and ctype == "video/mp4" and (m.group(1) or m.group(2)):
+        if m.group(1):
+            start = int(m.group(1))
+            end = min(int(m.group(2)) if m.group(2) else size - 1, size - 1)
+        else:   # bytes=-N：最後 N 個位元組
+            start, end = max(0, size - int(m.group(2))), size - 1
+        if start > end:
+            res = HttpResponse(status=416)
+            res["Content-Range"] = f"bytes */{size}"
+            return res
+        res = HttpResponse(data[start:end + 1], status=206, content_type=ctype)
+        res["Content-Range"] = f"bytes {start}-{end}/{size}"
+    else:
+        res = HttpResponse(data, content_type=ctype)
+    res["Accept-Ranges"] = "bytes"
     return res
 
 
@@ -95,25 +119,8 @@ def guide_media(request, name):
             _guide_cache[name] = cards.read_file(f"guide/{name}")
         except Exception:
             raise Http404
-    data = _guide_cache[name]
     ctype = "video/mp4" if name.endswith(".mp4") else "image/webp"
-    size = len(data)
-    m = re.match(r"bytes=(\d*)-(\d*)$", request.headers.get("Range", ""))
-    if m and ctype == "video/mp4" and (m.group(1) or m.group(2)):
-        if m.group(1):
-            start = int(m.group(1))
-            end = min(int(m.group(2)) if m.group(2) else size - 1, size - 1)
-        else:   # bytes=-N：最後 N 個位元組
-            start, end = max(0, size - int(m.group(2))), size - 1
-        if start > end:
-            res = HttpResponse(status=416)
-            res["Content-Range"] = f"bytes */{size}"
-            return res
-        res = HttpResponse(data[start:end + 1], status=206, content_type=ctype)
-        res["Content-Range"] = f"bytes {start}-{end}/{size}"
-    else:
-        res = HttpResponse(data, content_type=ctype)
-    res["Accept-Ranges"] = "bytes"
+    res = _range_response(request, _guide_cache[name], ctype)
     res["Cache-Control"] = "private, max-age=604800"
     return res
 

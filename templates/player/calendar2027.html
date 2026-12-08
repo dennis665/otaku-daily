@@ -21,8 +21,10 @@
     @media (min-aspect-ratio: 9/16) { .cal-back { left: calc(50vw - 50dvh * 9 / 16 + 10px); } }
   </style>
   <script>
+    // kind：month 大圖、thumb 縮圖、panel 動態用月曆面板、anim 動態影片（檔名見 player/views.py）
     window.CAL_IMG = function (kind, mm) {
-      return "{% url 'player:calendar2027_img' 'x.webp' %}".replace("x.webp", (kind === "month" ? "m" : "t") + mm + ".webp") + "?v={{ v }}";
+      var file = { month: "m", thumb: "t", panel: "p", anim: "a" }[kind] + mm + (kind === "anim" ? ".mp4" : ".webp");
+      return "{% url 'player:calendar2027_img' 'x.webp' %}".replace("x.webp", file) + "?v={{ v }}";
     };
   </script>
 </head>
@@ -54,5 +56,6 @@
 
   <script src="{% static 'calendar2027/months.js' %}"></script>
   <script src="{% static 'calendar2027/calendar.js' %}"></script>
+  <script src="{% static 'calendar2027/motion.js' %}"></script>
 </body>
 </html>
