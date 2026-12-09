@@ -371,3 +371,6 @@ button { font: inherit; }
   .layer-bg .bg-img { animation: none; object-position: 50% 0%; }
   :root { --dur-fade-motion: 1ms; }
 }
+
+/* 全站關掉「連點兩下放大」（雙指縮放仍可用）；:where 權重為 0，個別元素的 touch-action（例如 none）照樣優先 */
+:where(html, body, body *) { touch-action: manipulation; }

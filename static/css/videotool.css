@@ -9,6 +9,7 @@
 .vt-head h2 { font-size: 1.05rem; margin: 0; }
 .vt-head small { color: var(--muted); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .vt-pick { background: var(--grad); font-weight: 700; }
+.vt-pick.is-loading { opacity: .5; pointer-events: none; }   /* 影片處理程式還在下載 */
 .vt-sub { font-size: .8rem; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
 .vt-empty { color: var(--muted); font-size: .88rem; margin: 4px 0; }
 .btn.vt-wide { width: 100%; margin-top: 10px; }

@@ -27,6 +27,27 @@ window.VideoTool = (() => {
   let working = false;
 
   const video = () => $('vt-video');
+
+  // 預覽音量：iPhone 不理會 video.volume，而且 volume 最大只到 100%，所以接到 Web Audio 的增益節點調整（可以到 200%）。
+  // AudioContext 要在使用者按按鈕時才能建立／恢復，所以在播放、預覽按鈕裡呼叫 ensureAudio()
+  let actx = null;
+  let gainNode = null;
+  function ensureAudio() {
+    try {
+      if (!actx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        actx = new AC();
+        gainNode = actx.createGain();
+        actx.createMediaElementSource(video()).connect(gainNode);
+        gainNode.connect(actx.destination);
+      }
+      if (actx.state === 'suspended') actx.resume().catch(() => {});
+    } catch { actx = null; gainNode = null; }
+  }
+  function setVol(g) {
+    if (gainNode) { gainNode.gain.value = g; video().volume = 1; } else video().volume = Math.min(1, g);
+  }
   const clipOf = (s) => clips.find((c) => c.id === s.clipId);
 
   // ---------- ① 素材 ----------
@@ -120,7 +141,7 @@ window.VideoTool = (() => {
       v.dataset.clip = String(cur.id);
       v.src = cur.url;
     }
-    v.volume = 1;
+    setVol(1);
     seekTo(at);
     $('vt-cur-name').textContent = cur.name;
     $('vt-seek').max = String(cur.duration);
@@ -210,12 +231,13 @@ window.VideoTool = (() => {
     if (!s) return;
     s.gain = Number(e.target.value) / 100;
     li.querySelector('output').textContent = `${e.target.value}%`;
-    if (preview && preview.list[preview.i] === s) video().volume = Math.min(1, s.gain);
+    if (preview && preview.list[preview.i] === s) setVol(s.gain);
   });
 
   // ---------- 預覽（在剪輯畫面依序播放；音量超過 100% 的部分預覽聽不出來，輸出時才會放大） ----------
   function startPreview(list) {
     if (!list.length) return;
+    ensureAudio();
     preview = { list, i: -1 };
     nextPreview();
   }
@@ -239,7 +261,7 @@ window.VideoTool = (() => {
       $('vt-dur').textContent = fmt(c.duration);
       paintClips();
     }
-    v.volume = Math.min(1, s.gain);
+    setVol(s.gain);
     seekTo(s.start);
     const play = () => { if (preview === keep) v.play().catch(() => stopPreview()); };
     if (v.readyState >= 1) play(); else v.addEventListener('loadedmetadata', play, { once: true });
@@ -248,7 +270,7 @@ window.VideoTool = (() => {
     if (!preview) return;
     preview = null;
     video().pause();
-    video().volume = 1;
+    setVol(1);
     document.querySelectorAll('.vt-seg.playing').forEach((x) => x.classList.remove('playing'));
   }
 
@@ -421,6 +443,7 @@ window.VideoTool = (() => {
     v.addEventListener('ended', () => { if (preview) nextPreview(); });
     $('vt-play').addEventListener('click', () => {
       if (preview) { stopPreview(); return; }
+      ensureAudio();
       if (v.paused) v.play().catch(() => {}); else v.pause();
     });
     $('vt-seek').addEventListener('input', (e) => { stopPreview(); v.pause(); seekTo(Number(e.target.value)); });
@@ -445,6 +468,10 @@ window.VideoTool = (() => {
     $('vt-export').addEventListener('click', exportAll);
     $('vt-export').disabled = !ok;
     $('vt-cancel').addEventListener('click', () => { cancelled = true; $('vt-busy-text').textContent = '取消中…'; });
+    // 影片處理程式下載完才能選影片（太早選的話選了也沒反應）
+    $('vt-files').disabled = false;
+    $('vt-pick').classList.remove('is-loading');
+    document.body.dataset.vtReady = '1';
     // 有素材時離開頁面先提醒（資料不會保留）
     window.addEventListener('beforeunload', (e) => {
       if (!clips.length && !resultUrl) return;
