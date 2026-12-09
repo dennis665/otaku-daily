@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}影片剪輯｜Ukiyo{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'css/videotool.css' %}">{% endblock %}
+{% block content %}
+<main class="vt">
+  <div class="vt-top">
+    <h1>🎬 影片剪輯</h1>
+    <a class="btn ghost sm" href="{% url 'player:home' %}" data-home-back>← 回首頁</a>
+  </div>
+  <p class="vt-note">影片只在這支手機裡處理，<b>不會上傳</b>；關掉或重新整理頁面就會清空，記得先下載。</p>
+  <p class="vt-warn" id="vt-unsupported" hidden></p>
+
+  {# ① 選影片 #}
+  <section class="vt-card">
+    <div class="vt-head"><h2>① 影片素材</h2>
+      <label class="btn sm vt-pick">＋ 選影片<input type="file" id="vt-files" accept="video/*" multiple hidden></label>
+    </div>
+    <div class="vt-clips" id="vt-clips"><p class="vt-empty">還沒有影片，按「＋ 選影片」從相簿挑（可以一次選多個）</p></div>
+    <p class="vt-sub" id="vt-total"></p>
+  </section>
+
+  {# ② 剪片段 #}
+  <section class="vt-card" id="vt-editor" hidden>
+    <div class="vt-head"><h2>② 剪片段</h2><small id="vt-cur-name"></small></div>
+    <video id="vt-video" playsinline preload="metadata"></video>
+    <input type="range" id="vt-seek" min="0" max="0" step="0.01" value="0" aria-label="時間">
+    <div class="vt-time"><b id="vt-now">0.00</b> / <span id="vt-dur">0.00</span> 秒</div>
+    <div class="vt-ctrl">
+      <button type="button" data-nudge="-1">−1秒</button>
+      <button type="button" data-nudge="-0.05">−0.05</button>
+      <button type="button" id="vt-play" class="vt-main">▶</button>
+      <button type="button" data-nudge="0.05">+0.05</button>
+      <button type="button" data-nudge="1">+1秒</button>
+    </div>
+    <div class="vt-mark">
+      <button type="button" id="vt-in">⟦ 設為開始<br><b id="vt-in-t">0.00</b></button>
+      <button type="button" id="vt-out">設為結束 ⟧<br><b id="vt-out-t">—</b></button>
+    </div>
+    <button type="button" class="btn vt-add" id="vt-add">＋ 加入片段</button>
+    <p class="vt-sub">同一部影片可以加入好幾段。時間可以用 ±0.05 秒微調到每一格畫面。</p>
+  </section>
+
+  {# ③ 片段排序 #}
+  <section class="vt-card" id="vt-segs-card" hidden>
+    <div class="vt-head"><h2>③ 片段順序</h2><small id="vt-segs-total"></small></div>
+    <ol class="vt-segs" id="vt-segs"></ol>
+    <button type="button" class="btn ghost vt-wide" id="vt-preview">▶ 依順序預覽全部</button>
+  </section>
+
+  {# ④ 輸出 #}
+  <section class="vt-card" id="vt-out-card" hidden>
+    <div class="vt-head"><h2>④ 合併輸出</h2></div>
+    <div class="vt-q" id="vt-q">
+      <label><input type="radio" name="vt-q" value="720" checked> 720p 清晰<small>手機全螢幕看（建議）</small></label>
+      <label><input type="radio" name="vt-q" value="540"> 540p 省空間<small>傳給朋友、檔案最小</small></label>
+    </div>
+    <p class="vt-sub" id="vt-est"></p>
+    <button type="button" class="btn vt-wide" id="vt-export">🎬 合併並輸出</button>
+    <div class="vt-result" id="vt-result" hidden>
+      <video id="vt-result-video" playsinline controls></video>
+      <p class="vt-sub" id="vt-result-info"></p>
+      <div class="vt-result-btns">
+        <a class="btn" id="vt-download" download>⬇ 下載</a>
+        <button type="button" class="btn ghost" id="vt-share" hidden>📤 分享／存到相簿</button>
+      </div>
+    </div>
+  </section>
+
+  {# 輸出中：蓋住畫面顯示進度 #}
+  <div class="vt-busy" id="vt-busy" hidden>
+    <div class="vt-busy-box">
+      <b>🎬 合併中…</b>
+      <div class="vt-bar"><i id="vt-bar"></i></div>
+      <p id="vt-busy-text">準備中</p>
+      <small>處理期間請不要切到別的 App 或關掉畫面</small>
+      <button type="button" class="btn ghost sm" id="vt-cancel">取消</button>
+    </div>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/videotool.js' %}"></script>
+<script type="module">
+  import * as MB from "{% static 'vendor/mediabunny.min.mjs' %}";
+  window.VideoTool.init(MB);
+</script>
+{% endblock %}

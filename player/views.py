@@ -93,6 +93,12 @@ def city3d(request):
     return render(request, "player/city3d.html")
 
 
+@login_required
+def video_tool(request):
+    """🎬 影片剪輯：剪片段、排順序、合併輸出，全部在手機瀏覽器裡處理（static/js/videotool.js），伺服器不收影片"""
+    return render(request, "player/video_tool.html")
+
+
 # ---------- 📅 青春之箱 2027 年曆：圖片有版權，放在不公開的卡面庫 calendar2027/，登入才看得到 ----------
 # 原始網頁在 fun/青春之箱/2027日曆網頁（static/calendar2027/ 的四支檔案從那裡複製）
 # 檔名：bg／cover／rXX（不含月曆的大圖，月曆面板由 panel.js 依年份畫）／tXX（縮圖）.webp，aXX.mp4（每月動態影片，720p 無聲）
