@@ -34,13 +34,13 @@
     <a class="btn ghost sm" href="{% url 'player:home' %}" data-home-back>← 回首頁</a>
   </div>
   <div class="gd-hero">
-    <p>歡迎使用 <b>Ukiyo</b>！這裡集合了動漫音樂、影片、北部動漫活動、行程規劃、青春之箱行事曆、追劇、動畫小卡抽卡和群組聊天。</p>
+    <p>歡迎使用 <b>Ukiyo</b>！這裡集合了動漫音樂、影片、北部動漫活動、行程規劃、青春之箱行事曆、追劇、動畫小卡抽卡、群組聊天和影片剪輯。</p>
     <p>上方的分頁點一下就能切換。<b>新帳號一開始只顯示「🎵 音樂」</b>，想用其他功能就點分頁列最後的「＋ 更多」（或右上角自己的名字 →「🧩 分頁設定」）打開；用不到的分頁也可以在這裡關掉。每個功能下面都有<b>截圖</b>和<b>操作影片</b>（左右滑動看更多），點影片就會播放。</p>
   </div>
 
   <nav class="gd-toc" aria-label="目錄">
     <a href="#start">🚀 開始使用</a><a href="#music">🎵 音樂</a><a href="#songreq">🙋 投稿歌曲</a><a href="#video">🎬 影片</a><a href="#works">✨ AI創作</a><a href="#events">🎪 活動</a>
-    <a href="#plan">📅 行程</a><a href="#calendar">🗓️ 行事曆</a><a href="#drama">📺 追劇</a><a href="#gacha">🎴 抽卡</a><a href="#wheel">🎡 轉盤</a><a href="#chat">💬 聊天</a><a href="#transfer">📲 傳檔案</a><a href="#reminders">⏰ 定時提醒</a><a href="#more">👤 設定與通知</a>
+    <a href="#plan">📅 行程</a><a href="#calendar">🗓️ 行事曆</a><a href="#drama">📺 追劇</a><a href="#gacha">🎴 抽卡</a><a href="#wheel">🎡 轉盤</a><a href="#chat">💬 聊天</a><a href="#transfer">📲 傳檔案</a><a href="#videotool">✂️ 影片剪輯</a><a href="#reminders">⏰ 定時提醒</a><a href="#more">👤 設定與通知</a>
   </nav>
 
   <section class="gd-sec" id="start">
@@ -282,6 +282,31 @@
     <p class="gd-tip">檔案是兩台裝置直接傳，不會上傳到伺服器。一次最多 10 個檔案、共 500 MB（傳到 iPhone 每個檔案最多 200 MB）。兩台最好連同一個 Wi-Fi；傳送時不要關螢幕或切到別的 App，否則會中斷。收到的檔案只在當下的畫面，關掉 App 前記得儲存。</p>
   </section>
 
+  <section class="gd-sec" id="videotool">
+    <h2>✂️ 影片剪輯</h2>
+    <p>把手機裡的好幾部影片各剪出想要的片段，排好順序合併成一部影片，可以統一音量、壓縮成適合手機看的大小。從右上角自己的名字 →「🎬 影片剪輯」打開。</p>
+    <div class="gd-media">
+      <figure><img src="{{ m }}s-video-edit.webp?v={{ v }}" alt="選影片與剪片段" loading="lazy"><figcaption>選影片、剪片段</figcaption></figure>
+      <figure><img src="{{ m }}s-video-segs.webp?v={{ v }}" alt="片段順序與音量" loading="lazy"><figcaption>排順序、自動音量</figcaption></figure>
+      <figure><img src="{{ m }}s-video-export.webp?v={{ v }}" alt="合併輸出" loading="lazy"><figcaption>iPhone 尺寸輸出</figcaption></figure>
+    </div>
+    <h3>怎麼用</h3>
+    <ol>
+      <li><b>① 影片素材</b>：按「＋ 選影片」從相簿挑，可以一次選好幾部。</li>
+      <li><b>② 剪片段</b>：拖時間軸或用「−1秒／−0.05／+0.05／+1秒」微調到想要的那一格畫面，按「設為開始」、「設為結束」，再按「＋ 加入片段」。同一部影片可以剪好幾段，加完會從這段結尾接著剪。</li>
+      <li><b>③ 片段順序</b>：用 ↑ ↓ 調順序、▶ 預覽一段、✕ 刪除；「▶ 依順序預覽全部」會連續播一次看看效果。</li>
+      <li><b>④ 合併輸出</b>：選好設定按「🎬 合併並輸出」，完成後按「⬇ 下載」；iPhone 按「📤 分享／存到相簿」再選「儲存影片」。</li>
+    </ol>
+    <h3>輸出設定</h3>
+    <ul>
+      <li><b>🔊 自動統一音量</b>：自動把每一段調成差不多大聲（不會破音），片段下面會顯示調了多少；片段的拉桿變成「微調」，可以再個別調大調小。</li>
+      <li><b>畫面尺寸</b>：「跟第一段一樣」，或 <b>📱 iPhone 16 Plus 直式／橫式</b>（剛好是 iPhone 全螢幕的比例）。</li>
+      <li><b>比例不同的片段</b>：「補黑邊」保留完整畫面；「裁切填滿」不留黑邊，但畫面邊緣會切掉一些。</li>
+      <li><b>畫質</b>：720p 在手機上看就很清楚（建議）；1080p 最清楚、檔案大約兩倍；540p 最省空間。</li>
+    </ul>
+    <p class="gd-tip">🔒 影片<b>只在你的手機裡處理，不會上傳</b>到網站；關掉或重新整理頁面就會清空，記得先下載。iPhone 一次處理的影片太大（超過約 500 MB）可能會當掉，可以分幾次做；處理中請不要切到別的 App。</p>
+  </section>
+
   <section class="gd-sec" id="reminders">
     <h2>⏰ 定時提醒</h2>
     <p>自己設定要在什麼時間收到通知，例如每天晚上提醒吃藥、每週三和週六提醒追新番，或某一天提醒漫博開賣。從右上角自己的名字 →「⏰ 定時提醒」進入。</p>
@@ -302,7 +327,7 @@
 
   <section class="gd-sec" id="more">
     <h2>👤 設定與通知</h2>
-    <p>點右上角自己的名字會打開帳號選單，裡面有個人設定、群組聊天、傳檔案、分頁設定、通知設定、定時提醒、功能介紹和登出。</p>
+    <p>點右上角自己的名字會打開帳號選單，裡面有個人設定、群組聊天、傳檔案、影片剪輯、分頁設定、通知設定、定時提醒、功能介紹和登出。</p>
     <div class="gd-media">
       <figure><img src="{{ m }}s-usermenu.webp?v={{ v }}" alt="帳號選單" loading="lazy"><figcaption>帳號選單</figcaption></figure>
       <figure><img src="{{ m }}s-settings.webp?v={{ v }}" alt="分頁設定" loading="lazy"><figcaption>🧩 分頁設定</figcaption></figure>
