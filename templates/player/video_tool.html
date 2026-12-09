@@ -51,9 +51,26 @@
   {# ④ 輸出 #}
   <section class="vt-card" id="vt-out-card" hidden>
     <div class="vt-head"><h2>④ 合併輸出</h2></div>
-    <div class="vt-q" id="vt-q">
-      <label><input type="radio" name="vt-q" value="720" checked> 720p 清晰<small>手機全螢幕看（建議）</small></label>
-      <label><input type="radio" name="vt-q" value="540"> 540p 省空間<small>傳給朋友、檔案最小</small></label>
+    <label class="vt-check"><input type="checkbox" id="vt-auto" checked><span>🔊 自動統一音量<small>每段調成差不多大聲（不會破音），片段的音量變成「微調」</small></span></label>
+    <div class="vt-opt"><b>畫面尺寸</b>
+      <div class="vt-q">
+        <label><input type="radio" name="vt-fmt" value="auto" checked> 跟第一段一樣<small>直式或橫式自動</small></label>
+        <label><input type="radio" name="vt-fmt" value="ipv"> 📱 iPhone 16 Plus 直式<small>全螢幕 19.5:9</small></label>
+        <label><input type="radio" name="vt-fmt" value="iph"> 📱 iPhone 16 Plus 橫式<small>全螢幕 19.5:9</small></label>
+      </div>
+    </div>
+    <div class="vt-opt"><b>比例不同的片段</b>
+      <div class="vt-q two">
+        <label><input type="radio" name="vt-fit" value="contain" checked> 補黑邊<small>完整畫面</small></label>
+        <label><input type="radio" name="vt-fit" value="cover"> 裁切填滿<small>不留黑邊</small></label>
+      </div>
+    </div>
+    <div class="vt-opt"><b>畫質</b>
+      <div class="vt-q" id="vt-q">
+        <label><input type="radio" name="vt-q" value="1080"> 1080p 高畫質<small>最清楚、檔案較大</small></label>
+        <label><input type="radio" name="vt-q" value="720" checked> 720p 清晰<small>手機看很清楚（建議）</small></label>
+        <label><input type="radio" name="vt-q" value="540"> 540p 省空間<small>傳給朋友、檔案最小</small></label>
+      </div>
     </div>
     <p class="vt-sub" id="vt-est"></p>
     <button type="button" class="btn vt-wide" id="vt-export">🎬 合併並輸出</button>

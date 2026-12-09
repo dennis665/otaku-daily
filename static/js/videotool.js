@@ -10,7 +10,14 @@ window.VideoTool = (() => {
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const MIN_SEG = 0.05;
   const IOS_LIMIT = 500 * 1048576;   // iPhone Safari 記憶體有限：素材合計超過就提醒
-  const QUALITY = { 720: { short: 720, bitrate: 2_500_000 }, 540: { short: 540, bitrate: 1_200_000 } };
+  // 畫質：短邊像素；位元率依畫面像素數算（每秒每像素幾 bit），直式 iPhone 尺寸像素較多就自動給多一點
+  const QUALITY = { 1080: { short: 1080, bpp: 2.4 }, 720: { short: 720, bpp: 2.7 }, 540: { short: 540, bpp: 2.3 } };
+  const IPHONE = { w: 1290, h: 2796 };   // iPhone 16 Plus 螢幕（直式像素，19.5:9）
+  // 自動統一音量：目標響度（LUFS，手機常用 -16）；最多放大 24 dB、縮小 20 dB，而且放大後峰值不超過 -1 dBFS（不破音）
+  const TARGET_LUFS = -16;
+  const MAX_BOOST_DB = 24;
+  const MAX_CUT_DB = -20;
+  const PREF_KEY = 'ukiyoVideoTool';   // 只存輸出設定，不存影片
   const AUDIO_BITRATE = 128_000;
   const SR = 48000;
 
@@ -49,6 +56,118 @@ window.VideoTool = (() => {
     if (gainNode) { gainNode.gain.value = g; video().volume = 1; } else video().volume = Math.min(1, g);
   }
   const clipOf = (s) => clips.find((c) => c.id === s.clipId);
+  const pick = (name) => (document.querySelector(`input[name="${name}"]:checked`) || {}).value;
+  const autoOn = () => $('vt-auto').checked;
+  const even = (n) => Math.max(2, Math.round(n / 2) * 2);
+
+  // 輸出尺寸：iPhone 16 Plus 直式／橫式（19.5:9），或跟第一段一樣（原片比選的畫質小就不放大）
+  function outSize() {
+    const q = QUALITY[pick('vt-q')];
+    const fmtSel = pick('vt-fmt');
+    let W;
+    let H;
+    if (fmtSel === 'ipv' || fmtSel === 'iph') {
+      const long = even((q.short * IPHONE.h) / IPHONE.w);
+      [W, H] = fmtSel === 'ipv' ? [even(q.short), long] : [long, even(q.short)];
+    } else {
+      const first = segs.length ? clipOf(segs[0]) : clips[0];
+      if (!first) return null;
+      const portrait = first.h > first.w;
+      const ratio = portrait ? first.h / first.w : first.w / first.h;
+      const short = Math.min(q.short, portrait ? first.w : first.h) || q.short;
+      W = portrait ? even(short) : even(short * ratio);
+      H = portrait ? even(short * ratio) : even(short);
+    }
+    return { W, H, bitrate: Math.round(W * H * q.bpp) };
+  }
+
+  // ---------- 🔊 自動統一音量：分析每段的響度（ITU-R BS.1770 的 K 加權＋門檻，近似 LUFS）與峰值 ----------
+  let analyzeQueue = Promise.resolve();
+  function queueAnalyze(s) {
+    s.lufs = undefined;   // undefined＝還在分析；null＝沒有聲音
+    analyzeQueue = analyzeQueue.then(() => analyze(s)).catch((e) => { console.warn(e); s.lufs = null; }).then(paintAuto);
+  }
+  async function analyze(s) {
+    const c = clipOf(s);
+    if (!c || !c.hasAudio || !segs.includes(s)) { s.lufs = null; s.peak = null; return; }
+    const input = new MB.Input({ formats: MB.ALL_FORMATS, source: new MB.BlobSource(c.file) });
+    try {
+      const sink = new MB.AudioBufferSink(await input.getPrimaryAudioTrack());
+      const len = s.end - s.start;
+      const block = Math.round(0.4 * SR);   // 400 毫秒一塊
+      const energies = [];
+      let peak = 0;
+      for (let from = 0; from < len - 1e-6; from += 30) {
+        if (!segs.includes(s)) return;   // 分析途中被刪掉
+        const to = Math.min(len, from + 30);
+        const off = new OfflineAudioContext(2, Math.max(1, Math.round((to - from) * SR)), SR);
+        const shelf = off.createBiquadFilter();   // K 加權第一段：高頻 +4 dB
+        shelf.type = 'highshelf';
+        shelf.frequency.value = 1681.97;
+        shelf.gain.value = 4;
+        const hp = off.createBiquadFilter();      // 第二段：濾掉 38 Hz 以下
+        hp.type = 'highpass';
+        hp.frequency.value = 38.13;
+        hp.Q.value = 0.5;
+        shelf.connect(hp);
+        hp.connect(off.destination);
+        for await (const wb of sink.buffers(s.start + from, s.start + to)) {
+          for (let ch = 0; ch < wb.buffer.numberOfChannels; ch += 1) {
+            const d = wb.buffer.getChannelData(ch);
+            for (let i = 0; i < d.length; i += 1) { const a = d[i] < 0 ? -d[i] : d[i]; if (a > peak) peak = a; }
+          }
+          const node = off.createBufferSource();
+          node.buffer = wb.buffer;
+          node.connect(shelf);
+          const when = wb.timestamp - (s.start + from);
+          if (when >= 0) node.start(when); else node.start(0, -when);
+        }
+        const r = await off.startRendering();
+        const L = r.getChannelData(0);
+        const R = r.getChannelData(1);
+        const size = Math.min(block, r.length);
+        for (let i = 0; i + size <= r.length; i += size) {
+          let e = 0;
+          for (let k = i; k < i + size; k += 1) e += L[k] * L[k] + R[k] * R[k];
+          energies.push(e / size);
+        }
+      }
+      const lufs = (e) => -0.691 + 10 * Math.log10(e);
+      const loud = energies.filter((e) => e > 0 && lufs(e) > -70);   // 絕對門檻：太安靜的（靜音）不算
+      if (!loud.length) { s.lufs = null; s.peak = null; return; }
+      const rel = lufs(loud.reduce((a, b) => a + b, 0) / loud.length) - 10;   // 相對門檻：比平均小 10 LU 的不算
+      const gated = loud.filter((e) => lufs(e) > rel);
+      s.lufs = lufs(gated.reduce((a, b) => a + b, 0) / gated.length);
+      s.peak = peak > 0 ? 20 * Math.log10(peak) : null;
+    } finally {
+      input.dispose();
+    }
+  }
+  // 這段自動要調幾 dB（沒開、沒聲音、還沒分析完＝0）
+  function autoDb(s) {
+    if (!autoOn() || s.lufs == null) return 0;
+    let db = Math.min(MAX_BOOST_DB, Math.max(MAX_CUT_DB, TARGET_LUFS - s.lufs));
+    if (s.peak != null) db = Math.min(db, -1 - s.peak);
+    return Math.max(MAX_CUT_DB, db);
+  }
+  const effGain = (s) => 10 ** (autoDb(s) / 20) * s.gain;   // 自動 × 手動微調
+  function autoText(s) {
+    const c = clipOf(s);
+    if (!c || !c.hasAudio || !autoOn()) return '';
+    if (s.lufs === undefined) return '🔊 分析音量中…';
+    if (s.lufs === null) return '🔊 幾乎沒聲音，不調整';
+    const db = autoDb(s);
+    return `🔊 自動 ${db >= 0 ? '+' : ''}${db.toFixed(1)} dB`;
+  }
+  function paintAuto() {
+    document.querySelectorAll('.vt-seg').forEach((li) => {
+      const s = segs.find((x) => String(x.id) === li.dataset.id);
+      if (!s) return;
+      li.querySelector('.vt-auto').textContent = autoText(s);
+      li.querySelector('.vt-vol-label').textContent = autoOn() ? '微調' : '音量';
+    });
+    if (preview && preview.list[preview.i]) setVol(effGain(preview.list[preview.i]));
+  }
 
   // ---------- ① 素材 ----------
   async function readClip(file) {
@@ -169,8 +288,10 @@ window.VideoTool = (() => {
     if (!cur) return;
     const end = outPt === null ? cur.duration : outPt;
     if (end - inPt < MIN_SEG) { alert('結束時間要比開始晚至少 0.05 秒'); return; }
-    segs.push({ id: nextId++, clipId: cur.id, start: inPt, end, gain: 1 });
+    const seg = { id: nextId++, clipId: cur.id, start: inPt, end, gain: 1 };
+    segs.push(seg);
     paintSegs();
+    queueAnalyze(seg);
     // 方便接著剪下一段：從這段結尾開始
     inPt = Math.min(end, cur.duration);
     outPt = null;
@@ -186,14 +307,14 @@ window.VideoTool = (() => {
       const li = document.createElement('li');
       li.className = 'vt-seg';
       li.dataset.id = String(s.id);
-      li.innerHTML = `<div class="vt-info"><b>${esc(c ? c.name : '')}</b><small>${fmt(s.start)} → ${fmt(s.end)}（${fmt(s.end - s.start)} 秒）${c && !c.hasAudio ? '・無聲' : ''}</small></div>
+      li.innerHTML = `<div class="vt-info"><b>${esc(c ? c.name : '')}</b><small>${fmt(s.start)} → ${fmt(s.end)}（${fmt(s.end - s.start)} 秒）${c && !c.hasAudio ? '・無聲' : ''}</small><small class="vt-auto">${autoText(s)}</small></div>
         <div class="vt-btns">
           <button type="button" data-act="play" aria-label="預覽這段">▶</button>
           <button type="button" data-act="up" aria-label="往前" ${i === 0 ? 'disabled' : ''}>↑</button>
           <button type="button" data-act="down" aria-label="往後" ${i === segs.length - 1 ? 'disabled' : ''}>↓</button>
           <button type="button" data-act="del" aria-label="刪除">✕</button>
         </div>
-        <label class="vt-vol">🔊 音量<input type="range" min="0" max="200" step="5" value="${Math.round(s.gain * 100)}"><output>${Math.round(s.gain * 100)}%</output></label>`;
+        <label class="vt-vol">🎚 <span class="vt-vol-label">${autoOn() ? '微調' : '音量'}</span><input type="range" min="0" max="200" step="5" value="${Math.round(s.gain * 100)}"><output>${Math.round(s.gain * 100)}%</output></label>`;
       ol.append(li);
     });
     const total = segs.reduce((n, s) => n + (s.end - s.start), 0);
@@ -205,9 +326,10 @@ window.VideoTool = (() => {
 
   function paintEstimate() {
     const total = segs.reduce((n, s) => n + (s.end - s.start), 0);
-    const q = QUALITY[document.querySelector('input[name="vt-q"]:checked').value];
-    const bytes = (total * (q.bitrate + AUDIO_BITRATE)) / 8;
-    $('vt-est').textContent = segs.length ? `預估檔案大小約 ${mb(bytes)}（實際依畫面內容而定）` : '';
+    const o = outSize();
+    if (!segs.length || !o) { $('vt-est').textContent = ''; return; }
+    const bytes = (total * (o.bitrate + AUDIO_BITRATE)) / 8;
+    $('vt-est').textContent = `輸出 ${o.W}×${o.H}・預估約 ${mb(bytes)}（實際依畫面內容而定）`;
   }
 
   $('vt-segs').addEventListener('click', (e) => {
@@ -231,7 +353,7 @@ window.VideoTool = (() => {
     if (!s) return;
     s.gain = Number(e.target.value) / 100;
     li.querySelector('output').textContent = `${e.target.value}%`;
-    if (preview && preview.list[preview.i] === s) setVol(s.gain);
+    if (preview && preview.list[preview.i] === s) setVol(effGain(s));
   });
 
   // ---------- 預覽（在剪輯畫面依序播放；音量超過 100% 的部分預覽聽不出來，輸出時才會放大） ----------
@@ -261,7 +383,7 @@ window.VideoTool = (() => {
       $('vt-dur').textContent = fmt(c.duration);
       paintClips();
     }
-    setVol(s.gain);
+    setVol(effGain(s));
     seekTo(s.start);
     const play = () => { if (preview === keep) v.play().catch(() => stopPreview()); };
     if (v.readyState >= 1) play(); else v.addEventListener('loadedmetadata', play, { once: true });
@@ -279,18 +401,16 @@ window.VideoTool = (() => {
     if (!segs.length || working) return;
     stopPreview();
     video().pause();
-    const q = QUALITY[document.querySelector('input[name="vt-q"]:checked').value];
-    // 畫面方向跟第一段一樣（直式影片輸出直式），短邊 720／540，其他片段等比例放進去、空的地方補黑邊
-    const first = clipOf(segs[0]);
-    const even = (n) => Math.max(2, Math.round(n / 2) * 2);
-    const portrait = first.h > first.w;
-    const ratio = portrait ? first.h / first.w : first.w / first.h;
-    const short = Math.min(q.short, portrait ? first.w : first.h) || q.short;   // 原片比 720p 小就不放大
-    const W = portrait ? even(short) : even(short * ratio);
-    const H = portrait ? even(short * ratio) : even(short);
+    // 尺寸見 outSize()；比例不同的片段依選擇補黑邊（contain）或裁切填滿（cover）
+    const { W, H, bitrate } = outSize();
+    const q = { bitrate };
+    const fit = pick('vt-fit') === 'cover' ? 'cover' : 'contain';
 
     const vcodec = await MB.getFirstEncodableVideoCodec(['avc', 'hevc', 'vp9', 'av1'], { width: W, height: H, bitrate: q.bitrate });
-    if (!vcodec) { alert('這台手機的瀏覽器不支援影片轉檔，請改用較新的手機或電腦的 Chrome'); return; }
+    if (!vcodec) {
+      alert(pick('vt-q') === '1080' ? `這台手機沒辦法轉出 ${W}×${H} 的影片，請改選 720p` : '這台手機的瀏覽器不支援影片轉檔，請改用較新的手機或電腦的 Chrome');
+      return;
+    }
     const anySound = segs.some((s) => clipOf(s).hasAudio);
     const acodec = anySound ? await MB.getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: SR, bitrate: AUDIO_BITRATE }) : null;
     if (anySound && !acodec && !confirm('這台手機的瀏覽器不支援聲音轉檔，輸出的影片會沒有聲音，要繼續嗎？')) return;
@@ -311,6 +431,10 @@ window.VideoTool = (() => {
       $('vt-busy-text').textContent = `${label}・${Math.round(p * 100)}%${left !== null ? `・約剩 ${Math.ceil(left)} 秒` : ''}`;
     };
 
+    if (autoOn() && segs.some((x) => x.lufs === undefined)) {   // 自動音量還在分析：等它做完
+      $('vt-busy-text').textContent = '分析音量中…';
+      await analyzeQueue;
+    }
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -333,7 +457,7 @@ window.VideoTool = (() => {
         try {
           // 影像：解出每一格（自動轉正直式影片），縮放放到成品畫面中間
           const vt = await input.getPrimaryVideoTrack();
-          const sink = new MB.CanvasSink(vt, { width: W, height: H, fit: 'contain', poolSize: 2 });
+          const sink = new MB.CanvasSink(vt, { width: W, height: H, fit, poolSize: 2 });
           for await (const wc of sink.canvases(s.start, s.end)) {
             if (cancelled) throw new Error('cancel');
             const a = Math.max(0, wc.timestamp - s.start);
@@ -355,7 +479,7 @@ window.VideoTool = (() => {
               const frames = Math.max(1, Math.round((to - from) * SR));
               const off = new OfflineAudioContext(2, frames, SR);
               const gain = off.createGain();
-              gain.gain.value = s.gain;
+              gain.gain.value = effGain(s);
               gain.connect(off.destination);
               if (asink) {
                 for await (const wb of asink.buffers(s.start + from, s.start + to)) {
@@ -464,7 +588,21 @@ window.VideoTool = (() => {
     });
     $('vt-add').addEventListener('click', addSegment);
     $('vt-preview').addEventListener('click', () => startPreview(segs.slice()));
-    document.querySelectorAll('input[name="vt-q"]').forEach((r) => r.addEventListener('change', paintEstimate));
+    // 輸出設定記在這支手機（不含影片）
+    try {
+      const pref = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+      ['vt-q', 'vt-fmt', 'vt-fit'].forEach((n) => {
+        const r = pref[n] && document.querySelector(`input[name="${n}"][value="${pref[n]}"]`);
+        if (r) r.checked = true;
+      });
+      if (typeof pref.auto === 'boolean') $('vt-auto').checked = pref.auto;
+    } catch { /* 沒存過 */ }
+    const savePref = () => {
+      localStorage.setItem(PREF_KEY, JSON.stringify({ 'vt-q': pick('vt-q'), 'vt-fmt': pick('vt-fmt'), 'vt-fit': pick('vt-fit'), auto: autoOn() }));
+      paintEstimate();
+    };
+    document.querySelectorAll('input[name="vt-q"], input[name="vt-fmt"], input[name="vt-fit"]').forEach((r) => r.addEventListener('change', savePref));
+    $('vt-auto').addEventListener('change', () => { savePref(); paintAuto(); });
     $('vt-export').addEventListener('click', exportAll);
     $('vt-export').disabled = !ok;
     $('vt-cancel').addEventListener('click', () => { cancelled = true; $('vt-busy-text').textContent = '取消中…'; });
