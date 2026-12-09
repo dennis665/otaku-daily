@@ -8,7 +8,8 @@
   const csrf = () => (document.querySelector('input[name=csrfmiddlewaretoken]') || {}).value || '';
 
   const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date());
+  // 每次算（App 開著過了午夜，「今天／明天／N 天後」才會跟著變）
+  const todayTw = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date());
 
   let data = { upcoming: [], tbd: [], history: [], groups: [], notify_choices: [], types: [] };
   let view = 'upcoming';
@@ -49,7 +50,7 @@
   function badge(it) {
     if (!it.date_time) return { text: '時間未定', cls: '' };
     const d = it.date_time.slice(0, 10);
-    const diff = Math.round((new Date(`${d}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000);
+    const diff = Math.round((new Date(`${d}T00:00:00Z`) - new Date(`${todayTw()}T00:00:00Z`)) / 86400000);
     if (view === 'history' || diff < 0) return { text: '已結束', cls: 'done' };
     if (diff === 0) return { text: '今天', cls: 'hot' };
     if (diff === 1) return { text: '明天', cls: 'hot' };
@@ -173,7 +174,9 @@
   }
 
   // 背景重新讀取（不顯示載入遮罩），切回 App 時用
+  let reloadedAt = Date.now();
   async function quietReload() {
+    reloadedAt = Date.now();
     try {
       const r = await fetch('/plan/api/itineraries/', { loading: false, credentials: 'same-origin' });
       if (r.ok) { data = await r.json(); await loadExpenses(); render(); }
@@ -311,7 +314,7 @@
     };
     api(editingExpense ? `/plan/api/expenses/${editingExpense.id}/` : '/plan/api/expenses/', body)
       .then(async () => {
-        if (fromCalendar) { backToCalendar(launch.get('ym') || ''); return; }
+        if (calActive) { backToCalendar(launch.get('ym') || ''); return; }
         await loadExpenses();
         view = 'expense';
         render();
@@ -390,7 +393,7 @@
         // 先讀好最新行程再關表單，不要在重新讀取前閃一下「還沒有行程」
         view = body.date_time ? 'upcoming' : 'tbd';
         // 從年曆來的關掉表單後換回年曆（回到行程那個月）
-        if (fromCalendar) { backToCalendar(body.date_time); return; }
+        if (calActive) { backToCalendar(body.date_time); return; }
         await reload();
         closeSheet('p-sheet');
       })
@@ -528,15 +531,25 @@
   $('p-tabs').querySelectorAll('.chip').forEach((chip) => chip.addEventListener('click', () => { view = chip.dataset.view; render('reset'); }));
   $('p-new').addEventListener('click', () => (view === 'expense' ? openExpense() : openForm()));
 
+  // 分頁有打開才讀（新帳號預設只開音樂）：關掉的分頁不打 API，伺服器與資料庫都省；
+  // 之後打開分頁、點通知、從年曆或活動頁用到行程時才開始讀（kickLoad）
   let loaded = false;
-  const loading = fetch('/plan/api/itineraries/', { loading: false, credentials: 'same-origin' })
+  let kickLoad;
+  const loading = new Promise((resolve) => { kickLoad = resolve; })
+    .then(() => fetch('/plan/api/itineraries/', { loading: false, credentials: 'same-origin' }))
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(async (j) => { data = j; await loadExpenses(); render(); })
     .catch(() => { count.textContent = '!'; list.innerHTML = ''; list.append(el('p', 'empty', '行程載入失敗，請稍後重新整理')); })
     .finally(() => { loaded = true; });
-  const waitIfNeeded = () => { if (!loaded && window.AppLoading) window.AppLoading.track(loading); };
+  const waitIfNeeded = () => { kickLoad(); if (!loaded && window.AppLoading) window.AppLoading.track(loading); };
   tab.addEventListener('click', waitIfNeeded);
   if (tab.classList.contains('active')) waitIfNeeded();
+  const needNow = window.appLaunchParams && ['invite', 'from'].some((k) => window.appLaunchParams.get(k));
+  if (!tab.hidden || needNow) kickLoad();
+  else {   // 在 🧩 分頁設定打開這個分頁時才讀
+    const o = new MutationObserver(() => { if (!tab.hidden) { o.disconnect(); kickLoad(); } });
+    o.observe(tab, { attributes: true, attributeFilter: ['hidden'] });
+  }
 
   // 開 App 時網址帶 ?invite=（點邀請通知開啟）
   const launchInvite = window.appLaunchParams && window.appLaunchParams.get('invite');
@@ -549,6 +562,14 @@
   // 表單打開時 backclose.js 多放了一筆，要等它退掉（popstate）才能換頁，否則 history.back() 會把換頁取消。
   let calMonth = (launch && launch.get('ym')) || '';
   let leavingCal = false;
+  // 年曆開的表單還開著：關掉就回年曆。沒開成表單（找不到、不能編輯）就當成一般進入行程頁，
+  // 觀察者也要停掉，否則之後自己開的表單一關掉也會跳回年曆
+  let calActive = fromCalendar;
+  const calObservers = [];
+  function stopCalendar() {
+    calActive = false;
+    calObservers.forEach((o) => o.disconnect());
+  }
   function calUrl() {
     const m = /^(\d{4})-(\d{2})/.exec(calMonth);
     return m ? `/ai/calendar2027/?y=${m[1]}#${Number(m[2])}` : '/ai/calendar2027/';
@@ -570,8 +591,11 @@
   }
   if (fromCalendar) {
     // 從年曆開的表單一關掉（存檔、取消、✕、返回鍵）就回年曆
-    const watch = (id) => new MutationObserver(() => { if ($(id).hidden) leaveCalendar(); })
-      .observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+    const watch = (id) => {
+      const o = new MutationObserver(() => { if (calActive && $(id).hidden) leaveCalendar(); });
+      o.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+      calObservers.push(o);
+    };
     watch('p-sheet');
     watch('e-sheet');
     const day = launch.get('new');
@@ -584,23 +608,24 @@
         render('reset');
         if (expId) {
           const e = expenses.find((x) => String(x.id) === expId);
-          if (e) openExpense(e); else alert('找不到這筆固定消費（可能已刪除）');
+          if (e) openExpense(e); else { stopCalendar(); alert('找不到這筆固定消費（可能已刪除）'); }
         } else if (/^\d{4}-\d{2}-\d{2}$/.test(expDay)) {
           openExpense(null, { month: Number(expDay.slice(5, 7)), day: Number(expDay.slice(8, 10)) });
-        }
+        } else stopCalendar();
         return;
       }
       if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) { openForm(null, { date_time: `${day}T10:00` }); return; }
-      if (!itemId) return;
+      if (!itemId) { stopCalendar(); return; }
       const lists = ['upcoming', 'tbd', 'history'];
       const where = lists.find((k) => (data[k] || []).some((it) => String(it.id) === itemId));
-      if (!where) { alert('找不到這筆行程（可能已刪除或隱藏）'); return; }
+      if (!where) { stopCalendar(); alert('找不到這筆行程（可能已刪除或隱藏）'); return; }
       const it = data[where].find((x) => String(x.id) === itemId);
       view = where;
       groupFilter = 'all';
       render('reset');
       if (it.can_manage && where !== 'history') openForm(it);
       else {
+        stopCalendar();
         const node = list.querySelector(`[data-id="${it.id}"]`);
         if (node) { node.scrollIntoView({ block: 'center' }); node.classList.add('plan-flash'); }
       }
@@ -609,6 +634,7 @@
 
   // App 已開著時點通知：重新讀取後處理邀請
   window.addEventListener('app-link', async (e) => {
+    kickLoad();
     await loading;
     await quietReload();
     const id = e.detail.get('invite');
@@ -617,13 +643,16 @@
 
   // 切回 App 時背景更新行程與邀請
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && loaded) quietReload();
+    // 至少隔 1 分鐘、分頁有打開才背景更新（每次切回 App 都打 API 會一直叫醒資料庫）
+    if (document.visibilityState === 'visible' && loaded && !tab.hidden && Date.now() - reloadedAt > 60000) quietReload();
   });
 
   // 給「活動」頁用：把活動帶入新增行程
   window.Planner = {
     async addFromEvent(preset) {
+      waitIfNeeded();   // 還沒讀過行程：開始讀並顯示載入遮罩
       await loading;
+      if (tab.hidden) tab.hidden = false;   // 行程分頁沒打開：這次先暫時顯示（不改分頁設定），跟點通知一樣
       tab.click();
       openForm(null, preset);
     },

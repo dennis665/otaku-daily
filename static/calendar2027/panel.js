@@ -17,7 +17,8 @@
   const emit = (type, detail) => document.dispatchEvent(new CustomEvent(type, { detail }));
 
   const now = new Date();
-  const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const dayStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  let todayStr = dayStr(now);
   const pick = (y) => (YEARS.includes(y) ? y : null);
   const urlYear = pick(parseInt(new URLSearchParams(location.search).get("y"), 10));
   let year = urlYear || pick(parseInt(localStorage.getItem(KEY), 10)) || pick(now.getFullYear()) || YEARS[YEARS.length - 1];
@@ -77,6 +78,13 @@
   }
 
   const buildAll = () => frames.forEach((_, i) => build(i));
+
+  // App 開著過了午夜：切回前景時把「今天」的圈圈移到新的日期
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || dayStr(new Date()) === todayStr) return;
+    todayStr = dayStr(new Date());
+    buildAll();
+  });
 
   /* ---------- 年份切換：總覽標題＋單月上方按鈕 ---------- */
   const yearNum = document.querySelector(".year-num");

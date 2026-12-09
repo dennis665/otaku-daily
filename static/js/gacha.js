@@ -11,6 +11,9 @@
   const csrf = () => (document.querySelector('input[name=csrfmiddlewaretoken]') || {}).value || '';
   const rank = (r) => RAR.indexOf(r);
   let status = null;
+  let statusAt = 0;     // 上次讀取券數的時間與台灣日期：隔天或過了 10 分鐘，切回來時重新讀（00:00 補券）
+  let statusDay = '';
+  const statusStale = () => status && (statusDay !== todayTw() || Date.now() - statusAt > 10 * 60e3);
 
   // ---------- 卡面存到手機：抽到的卡（與卡冊裡的卡）圖片存進 Cache Storage，service worker 會優先從手機提供 ----------
   const CARD_CACHE = 'ukiyo-cards';
@@ -23,7 +26,7 @@
         if (await cache.match(url, { ignoreVary: true })) continue;
         if (!url.startsWith('/gacha/img/')) continue;
         const res = await fetch(url, { credentials: 'same-origin', loading: false }).catch(() => null);
-        if (res && res.ok && (res.headers.get('content-type') || '').startsWith('image/')) await cache.put(url, res);
+        if (res && res.ok && (res.headers.get('content-type') || '').startsWith('image/')) { await cache.put(url, res); persistOnce(); }
       }
     } catch { /* 手機空間不足或無痕模式：照常從網路讀 */ }
     paintLocal();
@@ -31,7 +34,7 @@
   async function paintLocal() {
     const box = $('g-local');
     if (!canCache || !box) return;
-    const n = (await (await caches.open(CARD_CACHE)).keys()).length;
+    const n = (await (await caches.open(CARD_CACHE)).keys()).filter((r) => !r.url.includes('w=240')).length;   // 縮圖不另外算
     box.hidden = !n;
     $('g-local-info').textContent = `📱 手機裡存了 ${n} 張卡面（離線也看得到，讀取更快）`;
   }
@@ -43,20 +46,34 @@
 
   // ---------- 抽卡動畫存到手機：播放過後自動存進手機，之後直接從手機讀取不耗流量 ----------
   const ANIM_CACHE = 'ukiyo-gacha-anims';
-  async function saveAnims(urls) {
-    if (!canCache) return;
-    const list = [...new Set(urls)].filter((u) => u && u.startsWith('/static/video/gacha/'));
-    if (!list.length) return;
-    try {
-      const cache = await caches.open(ANIM_CACHE);
-      for (const url of list) {
-        if (await cache.match(url, { ignoreVary: true })) continue;
-        const res = await fetch(url, { credentials: 'same-origin', loading: false }).catch(() => null);
-        if (res && res.ok) await cache.put(url, res);
-      }
-    } catch { /* 手機空間不足或無痕模式：照常從網路讀 */ }
-    paintAnimLocal();
+  const animJobs = new Map();   // 下載中的動畫（同一支不會同時下載兩次）
+  function saveAnim(url) {
+    if (!canCache || !url || !url.startsWith('/static/video/gacha/')) return Promise.resolve(false);
+    if (animJobs.has(url)) return animJobs.get(url);
+    const job = (async () => {
+      try {
+        const cache = await caches.open(ANIM_CACHE);
+        if (await cache.match(url, { ignoreVary: true })) return true;
+        const res = await fetch(url, { credentials: 'same-origin', loading: false });
+        if (!res.ok) return false;
+        await cache.put(url, res);
+        persistOnce();
+        return true;
+      } catch { return false; }   // 手機空間不足或無痕模式：照常從網路讀
+    })().finally(() => { animJobs.delete(url); paintAnimLocal(); });
+    animJobs.set(url, job);
+    return job;
   }
+  function saveAnims(urls) { return Promise.all([...new Set(urls)].filter(Boolean).map(saveAnim)); }
+  // 請瀏覽器不要在空間不足時自動清掉卡面與動畫（存歌時也會要求）
+  let persisted = false;
+  function persistOnce() {
+    if (persisted || !navigator.storage || !navigator.storage.persist) return;
+    persisted = true;
+    navigator.storage.persist().catch(() => {});
+  }
+  // 轉盤分頁也用同一份：播過的抽卡動畫存在手機，service worker 之後直接從手機提供
+  window.UkiyoGachaAnims = { save: saveAnim };
   async function paintAnimLocal() {
     const box = $('g-anim-local');
     if (!canCache || !box) return;
@@ -73,6 +90,7 @@
   }
 
   // ---------- 卡片 ----------
+  const thumbOf = (url) => (url && url.startsWith('/gacha/img/') ? `${url}${url.includes('?') ? '&' : '?'}w=240` : url);
   function cardHTML(c, opts = {}) {
     if (!c) {
       // 還沒收集到：剪影中間顯示卡號
@@ -82,8 +100,10 @@
     const hasBack = Boolean(c.back_image);
     const backStyle = hasBack ? ` style="background-image: url('${esc(c.back_image)}');"` : '';
     const back = opts.back ? `<div class="gcard-back${hasBack ? ' has-art' : ''}"${backStyle}>${hasBack ? '' : 'UKIYO'}</div>` : '';
+    // 卡冊格子只有約 60px 寬：用伺服器縮好的 240px 縮圖（約 15KB，原圖約 150KB），點開大圖才用原圖
+    const src = opts.thumb ? thumbOf(c.image) : c.image;
     const art = c.image
-      ? `<img src="${esc(c.image)}" alt="" loading="lazy">`
+      ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`
       : `<div class="gcard-noimg">${esc(c.title)}</div>`;
     return `<div class="gcard r-${c.rarity}${c.image ? '' : ' is-noimg'}" data-c="${c.card_id}">
       <div class="gcard-face">
@@ -128,6 +148,8 @@
       const res = await fetch('/gacha/api/status/', { credentials: 'same-origin', loading });
       if (!res.ok) throw new Error();
       status = await res.json();
+      statusAt = Date.now();
+      statusDay = todayTw();
       paintStatus();
     } catch {
       $('g-info').textContent = '讀取失敗，請稍後再試';
@@ -142,9 +164,11 @@
   // 在線時間：伺服器每 30 秒同步一次，中間畫面每秒自己往上跳（最多多算 35 秒，網路斷了就停住）
   let task = null;
   let taskAt = 0;
+  let taskDay = '';
   function paintTask(t) {
     if (!t) return;
     task = t;
+    taskDay = todayTw();
     taskAt = Date.now();
     drawTask();
   }
@@ -160,7 +184,12 @@
     $('g-task-claim').hidden = !t.claimable;
     $('g-task-claim').textContent = `🎁 領取 ${t.reward} 張自選抽卡券（可累積保留）`;
   }
-  setInterval(drawTask, 1000);
+  // 每秒更新在線時間：只在抽卡分頁打開、時間還在累積時才動畫面
+  setInterval(() => {
+    if (task && !task.claimed && task.seconds < task.need && panel.classList.contains('active')) drawTask();
+  }, 1000);
+  // 台灣日期（判斷「今天」的任務、券是不是隔天了）
+  const todayTw = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
   function paintStatus() {
     const s = status;
     const left = picksLeft() + s.random_left;
@@ -241,6 +270,9 @@
   // 在線時間：App 在前景時每 60 秒回報一次（背景、離線不算）
   async function beat() {
     if (document.hidden || navigator.onLine === false) return;
+    // 抽卡分頁關掉的人、今天已經領過或在線時間已經夠了：不用再回報（省伺服器與資料庫）
+    if (tab && tab.hidden) return;
+    if (task && (task.claimed || task.seconds >= task.need) && taskDay === todayTw()) return;
     try {
       const res = await fetch('/gacha/api/heartbeat/', { method: 'POST', credentials: 'same-origin', loading: false, headers: { 'X-CSRFToken': csrf() } });
       const j = await res.json();
@@ -254,6 +286,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { drawTask(); return; }
     taskAt = Date.now();   // 從背景回來：背景的時間不算
+    if (statusStale() && panel.classList.contains('active') && !busy) loadStatus(false);
     beat();
   });
 
@@ -431,24 +464,36 @@
     const expectAnim = picked ? Boolean(picked.anim || picked.anim_ssr) : Boolean(status && status.works.some((w) => w.anim || w.anim_ssr));
     openStage();
     stage.classList.toggle('is-anim-wait', expectAnim);
-    if (picked) preloadAnims([picked.anim, picked.anim_ssr]);
+    if (picked) preloadAnims([picked.anim]);   // SSR 華麗版只有抽到 SSR 以上才播，抽到時再下載，省流量
     buzz(30);
-    // 一邊蓄力一邊等伺服器結果
+    // 一邊蓄力一邊等伺服器結果。等太久（免費主機休眠喚醒）時畫面上顯示提示，不要只有一片黑；60 秒還沒回就放棄
     let data;
+    let aborted = false;
+    const hint = waitHint();
+    const ctrl = new AbortController();
+    const timers = [
+      setTimeout(() => { hint.textContent = '抽卡中…'; hint.hidden = false; }, 1500),
+      setTimeout(() => { hint.textContent = '伺服器喚醒中，請稍候…（閒置後第一次要等比較久）'; }, 6000),
+      setTimeout(() => { aborted = true; ctrl.abort(); }, 60000),
+    ];
     try {
       const url = '/gacha/api/pull/';
       const body = new URLSearchParams({ count: opts.count || 1, ...(opts.work_id ? { work_id: opts.work_id } : {}), ...(opts.special ? { special: 1 } : {}) });
       const [res] = await Promise.all([
-        fetch(url, { method: 'POST', credentials: 'same-origin', loading: false, headers: { 'X-CSRFToken': csrf() }, body }),
+        fetch(url, { method: 'POST', credentials: 'same-origin', loading: false, headers: { 'X-CSRFToken': csrf() }, body, signal: ctrl.signal }),
         new Promise((r) => setTimeout(r, expectAnim ? 0 : 900)),
       ]);
       data = await res.json().catch(() => ({ ok: false, error: '連線失敗，請稍後再試' }));
     } catch {
-      data = { ok: false, error: '連線失敗，請稍後再試' };
+      data = { ok: false, error: aborted ? '伺服器太久沒有回應。抽卡可能已經完成，請稍後到卡冊確認' : '連線失敗，請稍後再試' };
+    } finally {
+      timers.forEach(clearTimeout);
+      hint.hidden = true;
     }
     if (!data.ok) {
       closeStage();
       alert(data.error || '抽卡失敗');
+      if (aborted) { albumStale = true; loadStatus(false); }   // 伺服器可能還是抽了：重新讀券數
       return;
     }
     status = data.status;
@@ -465,6 +510,17 @@
     await perform(data.cards, { animUrl });
   }
 
+  function waitHint() {
+    let h = stage.querySelector('.g-wait');
+    if (!h) {
+      h = document.createElement('p');
+      h.className = 'g-wait';
+      h.hidden = true;
+      stage.append(h);
+    }
+    return h;
+  }
+
   // 先在背景把這部作品的動畫存進手機，按下去時可以立刻播放
   function preloadAnims(urls) {
     const list = urls.filter(Boolean);
@@ -479,6 +535,8 @@
     let blobUrl = '';
     if (canCache) {
       try {
+        // 預先下載還在進行：最多等 2.5 秒，下載完就從手機播，避免同一支動畫又從網路串流一次
+        if (animJobs.has(url)) await Promise.race([animJobs.get(url), wait(2500)]);
         const cache = await caches.open(ANIM_CACHE);
         const cached = await cache.match(url, { ignoreVary: true });
         if (cached) {
@@ -606,7 +664,8 @@
       try { localStorage.setItem(ALBUM_KEY, JSON.stringify(album)); } catch { /* 空間不足：下次再存 */ }
       paintAlbum();
       // 卡冊裡的卡面也存一份（之前抽到但還沒存的）
-      saveImages(album.works.flatMap((w) => w.cards.filter((c) => c.owned).map((c) => c.image)));
+      // （縮圖給卡冊格子、原圖給點開的大圖，離線時兩種都看得到）
+      saveImages(album.works.flatMap((w) => w.cards.filter((c) => c.owned).flatMap((c) => [thumbOf(c.image), c.image])));
     } catch {
       // 離線或讀不到：用手機裡最近一次的卡冊副本（卡面圖片已存在手機）
       let copy = null;
@@ -651,7 +710,7 @@
       <div class="g-album-work">
         <header><b>${esc(w.title)}</b><span>${w.have}／${w.total}・<em class="g-pct${w.have === w.total ? ' done' : ''}">${pct(w)}%</em></span></header>
         <div class="g-progress"><i style="width:${(w.have / w.total) * 100}%"></i></div>
-        <div class="g-slots">${w.cards.map((c) => cardHTML(c.owned ? c : null, { rarity: c.rarity, no: c.no, cardId: c.card_id, count: true })).join('')}</div>
+        <div class="g-slots">${w.cards.map((c) => cardHTML(c.owned ? c : null, { rarity: c.rarity, no: c.no, cardId: c.card_id, count: true, thumb: true })).join('')}</div>
       </div>`).join('');
     $('g-more').hidden = list.length <= shown;
   }
@@ -1021,7 +1080,7 @@
   // 登出：刪掉手機裡的卡冊副本（個人資料）
   const logoutForm = document.querySelector('form[action$="/logout/"]');
   if (logoutForm) logoutForm.addEventListener('submit', () => { try { localStorage.removeItem(ALBUM_KEY); } catch { /* 忽略 */ } });
-  if (tab) tab.addEventListener('click', () => { if (navigator.onLine === false) { offlineAlbum(); return; } if (!status) loadStatus(); });
+  if (tab) tab.addEventListener('click', () => { if (navigator.onLine === false) { offlineAlbum(); return; } if (!status) loadStatus(); else if (statusStale() && !busy) loadStatus(false); });
   // 分頁上的數字：背景讀取今天剩幾抽
   if (tab && !tab.hidden) loadStatus(false);
 })();

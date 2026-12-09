@@ -89,12 +89,18 @@
   }
 
   function stopAll() {
-    slides.forEach((s) => {
+    slides.forEach((s, k) => {
       const v = s.querySelector(".slide-video");
       if (!v) return;
       v.pause();
       s.querySelector(".slide-frame").classList.remove("is-playing");
-      setTimeout(() => { if (v.paused) v.currentTime = 0; }, FADE_MS);
+      setTimeout(() => {
+        if (!v.paused) return;
+        v.currentTime = 0;
+        // 已經不是看的那個月：放掉影片（手機同時抓著好幾支影片的解碼器很吃記憶體），
+        // 再滑回來時重新載入（service worker 存在手機裡，不用再下載）
+        if (current !== k && v.getAttribute("src")) { v.removeAttribute("src"); v.load(); }
+      }, FADE_MS);
     });
     current = -1;
   }

@@ -4,7 +4,6 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, JsonResponse
 from django.templatetags.static import static
-from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET, require_POST
 
 from dramas.models import Work
@@ -223,7 +222,7 @@ def shop(request):
 
 @login_required
 @require_GET
-@gzip_page   # 卡冊資料約 240KB（幾百張卡），壓縮後約十分之一；只含卡片清單沒有機密，不受 BREACH 影響
+# 不用 @gzip_page：Render 前面的 Cloudflare 會自動用 br 壓縮（比 gzip 小），Python 自己壓只是多吃主機 CPU
 def album(request):
     """集卡冊：依系列/作品分組，列出這部作品所有卡片（還沒抽到的前端顯示剪影），依稀有度排序"""
     cards.sync()

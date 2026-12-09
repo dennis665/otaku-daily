@@ -4,7 +4,7 @@ import hmac
 import json
 import time
 import urllib.parse
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -99,7 +99,7 @@ def serialize(w, followed_ids):
         **_song_links(w),
         "followers": getattr(w, "n_followers", None),
         "followed": w.id in followed_ids,
-        "is_new": bool(w.first_seen and w.first_seen >= date.today() - timedelta(days=NEW_DAYS)),
+        "is_new": bool(w.first_seen and w.first_seen >= timezone.localdate() - timedelta(days=NEW_DAYS)),
     }
 
 
@@ -139,7 +139,7 @@ def _filtered(request, qs):
     if media in Work.Media.values:
         qs = qs.filter(media_type=media)
     if request.GET.get("only") == "new":
-        qs = qs.filter(first_seen__gte=date.today() - timedelta(days=NEW_DAYS))
+        qs = qs.filter(first_seen__gte=timezone.localdate() - timedelta(days=NEW_DAYS))
     if label:   # 只有依播出季度篩選會 join 出重複的作品；不篩選時不做 DISTINCT（5000 多部作品比對全部欄位很慢）
         qs = qs.distinct()
     return qs.order_by("-sort_key", "title")
@@ -194,7 +194,7 @@ def _build_nav(rows, total):
 
     pick = lambda kinds: [r for r in rows if r["kind"] in kinds and r["year"]]
     single = lambda kind: next(({"label": r["label"], "n": r["n"]} for r in rows if r["kind"] == kind), None)
-    today = date.today()
+    today = timezone.localdate()   # 台灣日期（伺服器是 UTC，date.today() 在台灣 00:00～08:00 會差一天）
     month_of = {r["label"]: r["month"] or 0 for r in rows}
     return {
         "current": f"{today.year}年{((today.month - 1) // 3) * 3 + 1}月新番",

@@ -204,9 +204,17 @@
   const getEvents = (opts = {}, refresh = false) => fetch(`/api/events/${refresh ? '?refresh=1' : ''}`, { credentials: 'same-origin', ...opts })
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((data) => { loadedAt = Date.now(); setData(data); return data; });
-  const loading = getEvents({ loading: false })
+  // 分頁有打開才讀（關掉的分頁不打 API）；在 🧩 分頁設定打開或點進分頁時才開始
+  let kickLoad;
+  const loading = new Promise((resolve) => { kickLoad = resolve; })
+    .then(() => getEvents({ loading: false }))
     .catch(fail)
     .finally(() => { loaded = true; });
+  if (!tab.hidden) kickLoad();
+  else {
+    const o = new MutationObserver(() => { if (!tab.hidden) { o.disconnect(); kickLoad(); } });
+    o.observe(tab, { attributes: true, attributeFilter: ['hidden'] });
+  }
 
   // 🔄 重新整理：請伺服器馬上重讀試算表（顯示載入遮罩），完成後提示讀到幾筆
   const refreshBtn = $('e-refresh');
@@ -239,7 +247,7 @@
   });
 
   // 切到活動分頁時還沒載完：顯示載入遮罩直到完成
-  const waitIfNeeded = () => { if (!loaded && window.AppLoading) window.AppLoading.track(loading); };
+  const waitIfNeeded = () => { kickLoad(); if (!loaded && window.AppLoading) window.AppLoading.track(loading); };
   tab.addEventListener('click', waitIfNeeded);
   if (tab.classList.contains('active')) waitIfNeeded();
 

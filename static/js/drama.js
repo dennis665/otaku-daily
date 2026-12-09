@@ -89,6 +89,8 @@
   }
 
   async function toggleFollow(w, btn) {
+    if (btn.disabled) return;   // 連點兩下：等第一次的結果，不要送兩次（會追了又取消、數字算錯）
+    btn.disabled = true;
     try {
       const r = await getJSON(`/dramas/api/works/${w.id}/follow/`, { method: 'POST', headers: { 'X-CSRFToken': csrf() }, loading: false });
       w.followed = r.followed;
@@ -97,7 +99,7 @@
       mineTotal += r.followed ? 1 : -1;
       delete navCache.mine;   // 我的追劇分類數量變了
       paintCount();
-    } catch (err) { alert(err.message); }
+    } catch (err) { alert(err.message); } finally { btn.disabled = false; }
   }
 
   function paintCount() {
@@ -183,7 +185,10 @@
   });
 
   // ---------- 載入目前這一頁 ----------
-  async function load() {
+  // seq：打字搜尋時前一次的結果可能比較晚回來，只畫最後一次的
+  let seq = 0;
+  async function load(quiet = false) {
+    const my = ++seq;
     try {
       await renderNav();
       const params = new URLSearchParams({ page: pager.page, size: pager.size, q: search.value.trim(), label: label[view] || '' });
@@ -193,7 +198,8 @@
         params.set('media', $('d-media').value);
         if (onlyNew) params.set('only', 'new');
       }
-      const data = await getJSON(`/dramas/api/${view === 'mine' ? 'mine' : 'works'}/?${params}`);
+      const data = await getJSON(`/dramas/api/${view === 'mine' ? 'mine' : 'works'}/?${params}`, quiet ? { loading: false } : {});
+      if (my !== seq) return;
       if (view === 'mine') { mineTotal = data.total; paintCount(); }
       pager.update({ page: data.page, total: data.count });
       list.innerHTML = '';
@@ -203,12 +209,13 @@
       }
       data.items.forEach((w) => list.append(card(w)));
     } catch (err) {
+      if (my !== seq) return;
       list.innerHTML = '';
       list.append(el('p', 'empty', err.message));
     }
   }
 
-  const restart = () => { pager.reset(); load(); };
+  const restart = (quiet = false) => { pager.reset(); load(quiet === true); };
 
   // ---------- 操作 ----------
   $('d-views').querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => {
@@ -225,7 +232,7 @@
     clearBtn.hidden = !search.value;
     unpin();
     clearTimeout(timer);
-    timer = setTimeout(restart, 350);
+    timer = setTimeout(() => restart(true), 350);   // 打字搜尋不顯示全站載入遮罩（遮罩會鎖住輸入）
   });
   clearBtn.addEventListener('click', () => { search.value = ''; clearBtn.hidden = true; restart(); });
   $('d-media').addEventListener('change', restart);
@@ -254,5 +261,12 @@
   const start = () => { if (!started) { started = true; load(); } };
   tab.addEventListener('click', start);
   if (tab.classList.contains('active')) start();
-  getJSON('/dramas/api/mine/?size=5', { loading: false }).then((d) => { mineTotal = d.total; paintCount(); }).catch(() => { $('d-count').textContent = '!'; });
+  // 分頁上的追劇數：分頁有打開才讀（關掉的分頁不打 API）
+  const loadCount = () => getJSON('/dramas/api/mine/?size=5', { loading: false })
+    .then((d) => { mineTotal = d.total; paintCount(); }).catch(() => { $('d-count').textContent = '!'; });
+  if (!tab.hidden) loadCount();
+  else {
+    const o = new MutationObserver(() => { if (!tab.hidden) { o.disconnect(); loadCount(); } });
+    o.observe(tab, { attributes: true, attributeFilter: ['hidden'] });
+  }
 })();

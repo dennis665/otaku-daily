@@ -18,7 +18,9 @@ import urllib.request
 from collections import OrderedDict
 from pathlib import Path
 
+from django.core.cache import caches
 from django.db import transaction
+from django.db.models import F
 
 from dramas.models import Work
 
@@ -27,6 +29,7 @@ from .models import RARITIES, Card
 logger = logging.getLogger(__name__)
 
 SYNC_SECONDS = 600
+SYNC_LOCK = "gacha:sync-lock"
 _state = {"at": 0.0, "card_backs": {}}
 SAFE_FILE = re.compile(r"^(?:\d+/[A-Z]{1,3}_[0-9a-f]{6,40}|card_backs/card_back_\d+|logos/logo_\d+_[0-9a-f]{8})\.webp$")
 
@@ -120,7 +123,8 @@ def image_url(card):
 
 
 def _ensure_card_backs():
-    if not _state.get("card_backs"):
+    # 讀不到索引（GitHub 卡住、金鑰過期）時 60 秒內不再重試：一個請求會問好幾次卡背，每次都等 10 秒會拖到逾時
+    if not _state.get("card_backs") and time.time() - _state.get("backs_fail_at", 0) > 60:
         try:
             idx = fetch_index()
             _state["card_backs"] = {
@@ -129,7 +133,7 @@ def _ensure_card_backs():
             }
             _set_backs_version(idx)
         except Exception:
-            pass
+            _state["backs_fail_at"] = time.time()
 
 
 def _set_backs_version(index):
@@ -173,9 +177,9 @@ def refund_removed(cards_qs):
         gain[o.user_id] = gain.get(o.user_id, 0) + DUST_VALUE.get(o.card.rarity, 1) * o.count
     for uid, dust in gain.items():
         state, _ = GachaState.objects.get_or_create(user_id=uid)
-        state.stardust += dust
-        state.notice = _add_notice(state.notice, f"有卡片下架了，已退還 ✨ {dust} 星塵給你")
-        state.save(update_fields=["stardust", "notice"])
+        # 用資料庫的 +＝（F 運算）：同時有人在抽卡或兌換扣星塵時，不會被這裡的舊值蓋回去
+        GachaState.objects.filter(pk=state.pk).update(
+            stardust=F("stardust") + dust, notice=_add_notice(state.notice, f"有卡片下架了，已退還 ✨ {dust} 星塵給你"))
     GachaState.objects.filter(avatar__in=cards_qs).update(avatar=None)   # 用這張當大頭貼的改回預設
     return gain
 
@@ -216,16 +220,19 @@ def gift_new_works(before):
     msg = f"🎉 新作品上架：{'、'.join(new.values())}，送你 🎫 自選抽卡券 {tickets} 張"
     for uid in get_user_model().objects.filter(is_active=True).values_list("id", flat=True):
         state, _ = GachaState.objects.get_or_create(user_id=uid)
-        state.bonus_tickets += tickets
-        state.notice = _add_notice(state.notice, msg)
-        state.save(update_fields=["bonus_tickets", "notice"])
+        GachaState.objects.filter(pk=state.pk).update(   # F 運算：不會蓋掉同時進行的用券
+            bonus_tickets=F("bonus_tickets") + tickets, notice=_add_notice(state.notice, msg))
     logger.info("新作品上架送券：%s", "、".join(new.values()))
-    try:   # 推播通知（有開通知的裝置）
-        from notifications.push import send_to_users
-        send_to_users(get_user_model().objects.filter(is_active=True), "🎉 新作品上架",
-                      f"{'、'.join(new.values())} 的卡片上架了！送你 🎫 自選抽卡券 {tickets} 張", url="/?tab=gacha", tag="gacha-new-work")
-    except Exception as exc:
-        logger.warning("新作品上架推播失敗：%s", exc)
+    names = "、".join(new.values())
+
+    def push():   # 推播通知（有開通知的裝置）：等資料寫進資料庫後才發，發推播的那幾秒不會鎖住大家的抽卡資料
+        try:
+            from notifications.push import send_to_users
+            send_to_users(get_user_model().objects.filter(is_active=True), "🎉 新作品上架",
+                          f"{names} 的卡片上架了！送你 🎫 自選抽卡券 {tickets} 張", url="/?tab=gacha", tag="gacha-new-work")
+        except Exception as exc:
+            logger.warning("新作品上架推播失敗：%s", exc)
+    transaction.on_commit(push)
     return new
 
 
@@ -268,6 +275,12 @@ def apply_index(index):
             logger.warning("卡片索引只有 %s 張（原本 %s 張），只停用不刪除", len(seen), active_before)
             Card.objects.filter(file__in=gone).update(active=False)
         gift_new_works(before)
+    _apply_state(index)
+    return created, len(gone)
+
+
+def _apply_state(index):
+    """索引裡不用寫資料庫的部分（卡背、組合、稱號、轉盤主題）放進這個程序的記憶體"""
     _state["card_backs"] = {
         str(sid): path for sid, path in (index.get("card_backs") or {}).items()
         if SAFE_FILE.match(path)
@@ -277,7 +290,6 @@ def apply_index(index):
     _state["titles"] = {str(k): v for k, v in (index.get("titles") or {}).items() if isinstance(v, dict)}
     _state["wheel"] = {str(k): v for k, v in (index.get("wheel") or {}).items()
                        if isinstance(v, dict) and SAFE_FILE.match(str(v.get("logo", "")))}
-    return created, len(gone)
 
 
 # 一次性活動：伺服器第一次遇到就發給「當下所有帳號」並推播，同一個 key 只發一次（記在 GiftedWork，key 前面加 campaign:）
@@ -384,6 +396,16 @@ def sync(force=False):
         return
     _state["at"] = now
     try:
-        apply_index(fetch_index())
+        index = fetch_index()
+        # 多個工作程序（gunicorn workers）同時同步會重複建卡、重複送券：用共用快取當鎖，同一時間只有一個寫資料庫；
+        # 沒搶到鎖的只更新自己記憶體裡的卡背、組合、轉盤主題
+        lock = caches["chat"]
+        if lock.add(SYNC_LOCK, 1, 120):
+            try:
+                apply_index(index)
+            finally:
+                lock.delete(SYNC_LOCK)
+        else:
+            _apply_state(index)
     except Exception as exc:
         logger.warning("讀取卡片索引失敗，沿用現有卡片：%s", exc)

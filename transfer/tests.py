@@ -171,8 +171,8 @@ class TransferTests(TestCase):
 
     @mock.patch("transfer.views.send_to_users", return_value=(1, 0))
     def test_nudge(self, push):
-        from django.core.cache import cache
-        cache.clear()
+        from django.core.cache import caches
+        caches["chat"].clear()
         self.make_group(self.alice, self.bob)
         r = self.post(self.alice, "/transfer/api/nudge/", {"user": self.bob.id})
         self.assertEqual(r.status_code, 200, r.content)
@@ -186,12 +186,35 @@ class TransferTests(TestCase):
 
     @mock.patch("transfer.views.send_to_users", return_value=(0, 0))
     def test_nudge_without_push(self, push):
-        from django.core.cache import cache
-        cache.clear()
+        from django.core.cache import caches
+        caches["chat"].clear()
         self.make_group(self.alice, self.bob)
         r = self.post(self.alice, "/transfer/api/nudge/", {"user": self.bob.id})
         self.assertEqual(r.status_code, 400)
         self.assertIn("沒有開啟通知", r.json()["error"])
+
+    def test_ping_without_db(self):
+        """不查資料庫的 ping：用 poll 給的通行證回報在線，有人傳檔過來時 in=True"""
+        from django.core.cache import caches
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        caches["chat"].clear()
+        pc = self.poll(self.alice, "pc-00000001")
+        phone = self.poll(self.alice, "phone-0000001")
+        with CaptureQueriesContext(connection) as q:
+            r = self.client.get(f"/transfer/api/ping/?t={phone['ping']}", secure=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(q.captured_queries), 0)
+        self.assertFalse(r.json()["in"])
+        # 資料庫的最後回報已經過了，但 ping 剛回報過：仍算在線、可以傳
+        Device.objects.filter(pk=phone["me"]["id"]).update(last_seen=timezone.now() - timedelta(minutes=5))
+        self.client.get(f"/transfer/api/ping/?t={phone['ping']}", secure=True)
+        self.assertEqual(self.send(self.alice, "pc-00000001", phone["me"]["id"]).status_code, 200)
+        self.assertTrue(self.client.get(f"/transfer/api/ping/?t={phone['ping']}", secure=True).json()["in"])
+        # 收檔那台完整 poll 過、沒有等著收的檔案後，旗標會清掉（這裡還在等，所以仍是 True）
+        self.assertEqual(len(self.poll(self.alice, "phone-0000001")["incoming"]), 1)
+        self.assertEqual(self.client.get("/transfer/api/ping/?t=bad", secure=True).status_code, 403)
+        self.assertTrue(pc["ping"])
 
     def test_login_required(self):
         r = self.client.post("/transfer/api/poll/", "{}", content_type="application/json", secure=True)

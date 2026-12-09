@@ -81,10 +81,28 @@
   const activeJobs = () => [...jobs.values()].filter((j) => !j.finished);
   const sheetOpen = () => !sheet.hidden;
 
+  // 視窗開著或傳送中：每 3 秒完整查一次（poll，會查資料庫）。
+  // 平常只用 ping（伺服器不查資料庫，只看通行證與快取）回報在線、問「有沒有人要傳檔給我」，有才完整查一次
+  let pingToken = null;
+  const busyNow = () => sheetOpen() || activeJobs().length > 0;
   function schedule() {
     clearTimeout(pollTimer);
     if (document.visibilityState !== 'visible' || document.body.classList.contains('offline-mode')) return;
-    pollTimer = setTimeout(poll, sheetOpen() || activeJobs().length ? POLL_FAST : POLL_SLOW);
+    pollTimer = setTimeout(tick, busyNow() ? POLL_FAST : POLL_SLOW);
+  }
+  function tick() { if (busyNow() || !pingToken) poll(); else ping(); }
+
+  async function ping() {
+    if (polling) return;
+    polling = true;
+    let full = false;
+    try {
+      const res = await fetch(`/transfer/api/ping/?t=${encodeURIComponent(pingToken)}`, { credentials: 'same-origin', loading: false });
+      if (res.status === 403) { pingToken = null; full = true; }
+      else if (res.ok) full = Boolean((await res.json()).in);
+    } catch (e) { /* 離線或伺服器休眠：下次再試 */ }
+    polling = false;
+    if (full) poll(); else schedule();
   }
 
   async function poll() {
@@ -92,6 +110,7 @@
     polling = true;
     try {
       const data = await api('/transfer/api/poll/', { device_id: deviceId, name: defaultName, platform }, true);
+      if (data.ping) pingToken = data.ping;
       me = data.me;
       devices = data.devices;
       friends = data.friends || [];
@@ -120,7 +139,7 @@
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { poll(); lockScreen(); } else clearTimeout(pollTimer);
+    if (document.visibilityState === 'visible') { tick(); lockScreen(); } else clearTimeout(pollTimer);
   });
 
   // ---------- 傳送中：畫面保持亮著、不自動更新、離開前提醒 ----------
@@ -282,9 +301,13 @@
   async function sendFiles(j, files) {
     const max = j.pc.sctp && j.pc.sctp.maxMessageSize;
     const chunk = Math.min(64 * 1024, max || 16 * 1024);
+    // 等緩衝消化；連線中途斷掉（close／error）也要結束等待，否則會一直卡住、抓著檔案不放
     const waitDrain = () => new Promise((resolve) => {
-      const on = () => { j.dc.removeEventListener('bufferedamountlow', on); resolve(); };
-      j.dc.addEventListener('bufferedamountlow', on);
+      const on = () => {
+        ['bufferedamountlow', 'close', 'error'].forEach((ev) => j.dc.removeEventListener(ev, on));
+        resolve();
+      };
+      ['bufferedamountlow', 'close', 'error'].forEach((ev) => j.dc.addEventListener(ev, on));
     });
     j.msg = '傳送中…';
     let shown = 0;
@@ -294,6 +317,7 @@
       for (let off = 0; off < f.size; off += chunk) {
         if (j.finished) return;
         if (j.dc.bufferedAmount > HIGH_WATER) await waitDrain();
+        if (j.finished || j.dc.readyState !== 'open') return;   // 等待時連線斷了：由斷線處理顯示失敗
         j.dc.send(await f.slice(off, off + chunk).arrayBuffer());
         j.done += Math.min(chunk, f.size - off);
         if (Date.now() - shown > 200) { shown = Date.now(); renderJobs(); }

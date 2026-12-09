@@ -46,6 +46,19 @@
     schedule();   // 關不掉的（例如抽卡動畫只是略過到結果）會再補放一筆
   });
 
+  // 「← 首頁」連結（data-home-back）：從首頁點進來的就用瀏覽器返回，瀏覽紀錄不會越疊越多（首頁 → 聊天 → 首頁 → …，
+  // 之後返回鍵要按很多下）。window 的捕捉階段先處理，loader.js 的換頁攔截就不會再接手
+  window.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[data-home-back]');
+    if (!a || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    let ref;
+    try { ref = new URL(document.referrer); } catch { return; }
+    if (ref.origin !== location.origin || ref.pathname !== '/' || history.length < 2 || depth > 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    history.back();
+  }, true);
+
   const start = () => {
     new MutationObserver(schedule).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
     schedule();

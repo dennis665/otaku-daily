@@ -46,7 +46,7 @@
       <ol class="month-grid" id="monthGrid" aria-label="12 個月"></ol>
     </section>
   </main>
-  <a class="cal-back" href="{% url 'player:home' %}" aria-label="回到首頁">←</a>
+  <a class="cal-back" href="{% url 'player:home' %}" aria-label="回到首頁" data-home-back>←</a>
 
   <section class="viewer" id="viewer" aria-hidden="true" aria-label="單月日曆">
     <div class="viewer-backdrop"></div>
@@ -63,5 +63,15 @@
   <script src="{% static 'calendar2027/panel.js' %}"></script>
   <script src="{% static 'calendar2027/events.js' %}"></script>
   <script src="{% static 'calendar2027/motion.js' %}"></script>
+  <script>
+    // ←：從首頁點進來的就用瀏覽器返回（同 backclose.js 的 data-home-back），瀏覽紀錄不會越疊越多
+    document.querySelector(".cal-back").addEventListener("click", (e) => {
+      let ref;
+      try { ref = new URL(document.referrer); } catch { return; }
+      if (ref.origin !== location.origin || ref.pathname !== "/" || history.length < 2 || (history.state && history.state.month)) return;
+      e.preventDefault();
+      history.back();
+    });
+  </script>
 </body>
 </html>

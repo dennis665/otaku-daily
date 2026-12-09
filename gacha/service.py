@@ -131,6 +131,10 @@ BEAT_MIN, BEAT_MAX = 20, 75     # 間隔太短不算（防連按）、太長代�
 def heartbeat(user, now=None):
     """App 在前景時每分鐘呼叫一次，累積當天在線時間；回傳任務狀態"""
     now = now or dj_tz.now()
+    # 今天已經領過、或在線時間已經夠了：不用再鎖資料列寫入（省資料庫）
+    done = GachaDay.objects.filter(user=user, day=today()).values_list("task_claimed", "online_seconds").first()
+    if done and (done[0] or done[1] >= TASK_SECONDS):
+        return task_status(user)
     with transaction.atomic():
         d, _ = GachaDay.objects.select_for_update().get_or_create(user=user, day=today())
         if d.last_beat:
@@ -174,7 +178,12 @@ def pick_card(work, pity, rng, min_rarity=None, only=None):
     if pity:
         min_rarity = "SSR"
     floor = [r for r in by_rarity if min_rarity and RARITIES.index(r) >= RARITIES.index(min_rarity)]
-    rarity = roll_rarity(rng, allowed=set(floor)) if floor else roll_rarity(rng)
+    if floor:
+        rarity = roll_rarity(rng, allowed=set(floor))
+    elif min_rarity:   # 保底但這部作品沒有那麼高的稀有度：給它最高的，不要退回一般機率（可能抽到 N）
+        rarity = max(by_rarity, key=RARITIES.index)
+    else:
+        rarity = roll_rarity(rng)
     if rarity not in by_rarity:
         i = RARITIES.index(rarity)
         lower = [r for r in reversed(RARITIES[:i]) if r in by_rarity]
@@ -298,7 +307,13 @@ def pull(user, work_id=None, rng=random):
         card = None
         pity_kind = ""
         if new_pity:
-            unowned = set(cards_for(work).exclude(id__in=owned_ids).values_list("id", flat=True))
+            unowned_qs = cards_for(work).exclude(id__in=owned_ids)
+            # 同一抽也輪到 SSR／SR 保底：新卡也要符合那個稀有度，否則這次先給 SSR／SR 保底、新卡保底次數保留到下一抽
+            if pity:
+                unowned_qs = unowned_qs.filter(rarity__in=HIGH)
+            elif sr_pity:
+                unowned_qs = unowned_qs.filter(rarity__in=["SR", "SSR", "UR", "LR"])
+            unowned = set(unowned_qs.values_list("id", flat=True))
             if unowned:   # 這部作品還有沒收集到的卡：必中新卡；全部收集了就不觸發，次數保留
                 card = pick_card(work, pity, rng, min_rarity="SR" if sr_pity else None, only=unowned)
                 pity_kind = "new"
@@ -330,7 +345,8 @@ def dismantle(user, card_id=None, n=1):
     """分解重複的卡（每張卡至少保留 1 張）：card_id＝分解這張的 n 張；沒有 card_id＝所有重複卡全部分解。回傳 (得到星塵, 分解張數)"""
     with transaction.atomic():
         state, _ = GachaState.objects.select_for_update().get_or_create(user=user)
-        qs = OwnedCard.objects.select_for_update().filter(user=user, count__gt=1).select_related("card")
+        # of=("self",)：OwnedCard.card 可以是空的，JOIN 卡片表是 LEFT JOIN，PostgreSQL 不允許鎖 LEFT JOIN 的另一邊（會 500）
+        qs = OwnedCard.objects.select_for_update(of=("self",)).filter(user=user, count__gt=1).select_related("card")
         if card_id:
             qs = qs.filter(card_id=card_id)
             if not qs.exists():

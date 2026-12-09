@@ -96,11 +96,15 @@
         va: (Math.random() - 0.5) * 0.04,
       });
     }
+    let odd = false;
     const tick = () => {
-      if (document.visibilityState !== "visible") {
+      if (document.visibilityState !== "visible" || !canvas.isConnected) {
         state.canvasRaf = null;
         return;
       }
+      // 粒子飄動很慢，每兩格才畫一次（約 30fps）就很順，手機省一半運算與電
+      odd = !odd;
+      if (odd) { state.canvasRaf = requestAnimationFrame(tick); return; }
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
       if (effect === "sakura") {
@@ -114,9 +118,9 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       for (const p of particles) {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.a += p.va;
+        p.x += p.vx * 2;   // 每兩格畫一次，速度乘 2 維持原本的快慢
+        p.y += p.vy * 2;
+        p.a += p.va * 2;
         if (p.y > canvas.height + 12) { p.y = -12; p.x = Math.random() * canvas.width; }
         if (p.x > canvas.width + 12) p.x = -12;
         if (p.x < -12) p.x = canvas.width + 12;
@@ -140,14 +144,24 @@
       state.canvasRaf = requestAnimationFrame(tick);
     };
     state.canvasRaf = requestAnimationFrame(tick);
+    state.resumeBg = () => { if (!state.canvasRaf) state.canvasRaf = requestAnimationFrame(tick); };
   }
 
+  // 背景只有「模式或選的背景」改了才重建；拉字體大小、不透明度只改 CSS 變數，
+  // 切回前景也只是讓粒子／影片繼續動，不會整個拆掉重來（拖拉桿時背景不會一直閃、影片不會重新下載）
   function applySettings() {
     const s = state.settings;
     document.documentElement.style.setProperty("--chat-font-size", `${s.font_size}px`);
     document.documentElement.style.setProperty("--chat-bg-opacity", String(s.bg_opacity / 100));
 
+    const key = `${s.bg_mode}:${s.bg_id}`;
+    if (key === state.bgKey && bgLayer.firstChild) {
+      resumeBg();
+      syncSettingsUI();
+      return;
+    }
     stopBgAnim();
+    state.resumeBg = null;
     bgLayer.innerHTML = "";
 
     if (s.bg_mode === "none") {
@@ -189,7 +203,14 @@
         }
       }
     }
+    state.bgKey = `${s.bg_mode}:${s.bg_id}`;   // 上面可能把 bg_id 換成清單第一個
     syncSettingsUI();
+  }
+
+  function resumeBg() {
+    const vid = bgLayer.querySelector("video");
+    if (vid && vid.paused) vid.play().catch(() => {});
+    if (state.resumeBg) state.resumeBg();
   }
 
   function syncSettingsUI() {
@@ -233,7 +254,6 @@
   }
 
   function saveSettingsDebounced() {
-    try { localStorage.setItem("ukiyoChatSettings", JSON.stringify(state.settings)); } catch (e) {}
     clearTimeout(state.saveTimer);
     state.saveTimer = setTimeout(() => {
       api("/chat/api/settings/", { method: "POST", body: state.settings, loading: false }).catch(() => {});
@@ -242,7 +262,7 @@
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
-      if (state.settings.bg_mode === "dynamic") applySettings();
+      if (state.settings.bg_mode === "dynamic") resumeBg();
       state.lastActivity = Date.now();   // 切回來時先用最快的間隔
       pollNewMessages();
       schedulePoll();
@@ -431,6 +451,24 @@
     msgContainer.scrollTop = msgContainer.scrollHeight;
   }
 
+  // ===== 最近的訊息存在手機：打開群組先畫出上次看到的，再向伺服器拿最新的（依帳號分開存，登出時刪掉） =====
+  const CACHE_N = 40;
+  const cacheKey = (gid) => `ukiyoChat:${B.me}:${gid}`;
+  function readCache(gid) {
+    if (!B.me) return null;
+    try { return JSON.parse(localStorage.getItem(cacheKey(gid)) || "null"); } catch (e) { return null; }
+  }
+  function saveCache() {
+    const gid = state.activeGroupId;
+    if (!B.me || !gid) return;
+    const list = state.messages.slice(-CACHE_N);
+    clearTimeout(state.cacheTimer);
+    state.cacheTimer = setTimeout(() => {
+      try { localStorage.setItem(cacheKey(gid), JSON.stringify(list)); } catch (e) { /* 空間不足：不存 */ }
+    }, 400);
+  }
+  const sig = (list) => list.map((m) => `${m.id}${m.recalled ? "r" : ""}`).join(",");
+
   // ===== 載入群組訊息（初次 30 則 / 往上滑補載 20 則 / 智慧輪詢） =====
   async function loadInitialMessages(groupId) {
     state.activeGroupId = groupId;
@@ -439,11 +477,21 @@
     updateGroupHeader();
     historyBar.textContent = "載入最新訊息中…";
     msgList.innerHTML = "";
+    const cached = readCache(groupId);
+    if (cached && cached.length) {
+      state.messages = cached;
+      renderAllMessages();
+      scrollToBottom();
+      historyBar.textContent = "更新中…";
+    }
 
     try {
       const data = await api(`/chat/api/groups/${groupId}/messages/?limit=${B.initialPageSize}`, { loading: false });
       if (groupId !== state.activeGroupId) return;   // 等待期間又切到別的群組
-      state.messages = data.messages || [];
+      // 跟手機裡的一樣（沒有新訊息、沒有收回）就不用整個重畫（動態貼圖不用重新解碼）
+      const unchanged = Boolean(cached && cached.length && (data.messages || []).length
+        && sig(cached.slice(-(data.messages || []).length)) === sig(data.messages || []));
+      state.messages = unchanged ? cached : (data.messages || []);
       state.pingToken = data.ping_token || null;
       state.rev = data.rev || 0;
       setReads(data);
@@ -456,9 +504,16 @@
       }
       updateGroupHeader();
       state.hasMore = Boolean(data.has_more);
-      renderAllMessages();
-      scrollToBottom();
+      if (unchanged) {
+        updateReadMarks();
+        updateHistoryBar();
+      } else {
+        renderAllMessages();
+        scrollToBottom();
+      }
+      saveCache();
     } catch (e) {
+      if (cached && cached.length) updateHistoryBar();
       toast(e.message);
     }
   }
@@ -468,17 +523,20 @@
     state.loadingOlder = true;
     updateHistoryBar();
     const oldestId = state.messages[0].id;
-    const prevHeight = msgContainer.scrollHeight;
-    const prevTop = msgContainer.scrollTop;
+    const groupId = state.activeGroupId;
 
     try {
       const data = await api(
-        `/chat/api/groups/${state.activeGroupId}/messages/?before_id=${oldestId}&limit=${B.historyPageSize}`,
+        `/chat/api/groups/${groupId}/messages/?before_id=${oldestId}&limit=${B.historyPageSize}`,
         { loading: false }
       );
+      if (groupId !== state.activeGroupId) return;   // 等待期間切到別的群組
       const older = data.messages || [];
       state.hasMore = Boolean(data.has_more);
       if (older.length) {
+        // 等資料回來後才量位置（等待期間手指可能還在慣性捲動），插入後畫面才不會跳回去
+        const prevHeight = msgContainer.scrollHeight;
+        const prevTop = msgContainer.scrollTop;
         state.messages = older.concat(state.messages);
         prependMessages(older);
         // 鎖定捲動位置，畫面不跳動
@@ -540,6 +598,7 @@
     updateReadMarks();
     const existingIds = new Set(state.messages.map((x) => x.id));
     const fresh = (data.messages || []).filter((m) => !existingIds.has(m.id));
+    if ((data.recalled || []).length) saveCache();
     if (!fresh.length) return;
     state.lastActivity = Date.now();
     state.messages.push(...fresh);
@@ -547,6 +606,7 @@
     if (g) g.latest_id = fresh[fresh.length - 1].id;
     appendMessages(fresh);
     if (nearBottom) scrollToBottom();
+    saveCache();
   }
 
   // 其他群組有新訊息：群組按鈕亮紅點（ping 就有每個群組的最新編號，不用另外查）
@@ -674,6 +734,7 @@
         if (g) g.latest_id = data.message.id;
         appendMessages([data.message]);
         scrollToBottom();
+        saveCache();
       }
       state.lastActivity = Date.now();   // 自己剛講話：對方很可能馬上回，改回最快的檢查間隔
       schedulePoll();

@@ -1,7 +1,7 @@
 import json
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from .models import Playlist, UserPrefs
 
@@ -122,7 +122,7 @@ class GuideTests(TestCase):
     """📖 功能介紹頁：要登入；截圖與影片從卡面庫讀，影片支援分段讀取（iPhone 播影片需要）"""
     def setUp(self):
         from . import views
-        views._guide_cache.clear()
+        views._media_cache = views._MediaCache()
         self.user = get_user_model().objects.create_user("guide", password="pw-123456")
 
     def test_login_required(self):
@@ -225,7 +225,10 @@ class SongRequestTests(TestCase):
         other = get_user_model().objects.create_user("other", password="pw-123456")
         self.client.force_login(other)
         self.assertEqual(self.client.post(f"/api/song-requests/{rid}/delete/").status_code, 404)   # 不能刪別人的
-        self.assertEqual(len(self.client.get("/api/song-requests/?scope=all").json()["items"]), 1)
+        # 全站投稿清單（含別人的暱稱、備註）只給管理者或處理投稿的帳號；一般帳號帶 scope=all 也只看到自己的
+        self.assertEqual(len(self.client.get("/api/song-requests/?scope=all").json()["items"]), 0)
+        with override_settings(SONG_OWNER="other"):
+            self.assertEqual(len(self.client.get("/api/song-requests/?scope=all").json()["items"]), 1)
         self.client.force_login(self.user)
         meta = {"requests": {str(rid): {"status": "done", "song": "自己的歌"}}}
         with mock.patch.object(songmeta, "_meta", return_value=meta):

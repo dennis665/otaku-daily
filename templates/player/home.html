@@ -53,7 +53,7 @@
   <button class="tab" data-tab="wheel" role="tab"{% if "wheel" in hidden_tabs %} hidden{% endif %}><i>🎡</i><span>轉盤</span></button>
   {# 聊天是另一個頁面：用連結，player.js 的分頁切換會略過它（data-tab 只用在分頁設定與離線模式隱藏） #}
   <a class="tab tab-link" data-tab="chat" href="{% url 'chat:home' %}"{% if "chat" in hidden_tabs %} hidden{% endif %}><i>💬</i><span>聊天 <b id="c-count" class="c-unread" hidden></b></span></a>
-  {# 🗓️ 青春之箱 2027 年曆：另一個全螢幕頁面，也用連結 #}
+  {# 🗓️ 青春之箱年曆（2026／2027）：另一個全螢幕頁面，也用連結 #}
   <a class="tab tab-link" data-tab="calendar" href="{% url 'player:calendar2027' %}"{% if "calendar" in hidden_tabs %} hidden{% endif %}><i>🗓️</i><span>年曆</span></a>
   {# 還有沒打開的分頁時才顯示：點了打開 🧩 分頁設定挑要開的分頁（player.js） #}
   <button class="tab tab-add" id="tab-add" type="button"{% if not hidden_tabs %} hidden{% endif %} aria-label="打開更多分頁"><i>＋</i><span>更多</span></button>
@@ -187,7 +187,7 @@
   {% for w in works %}
   <article class="wk-card">
     <div class="wk-player">
-      <video class="wk-video" controls playsinline preload="metadata" poster="{% static w.poster %}" data-slug="{{ w.slug }}">
+      <video class="wk-video" controls playsinline preload="none" poster="{% static w.poster %}" data-slug="{{ w.slug }}">
         <source src="{% static w.video %}" type="video/mp4">
       </video>
     </div>
@@ -482,7 +482,7 @@
       <label class="toggle-row"><span>🎴 抽卡</span><input type="checkbox" data-tab="gacha"></label>
       <label class="toggle-row"><span>🎡 轉盤</span><input type="checkbox" data-tab="wheel"></label>
       <label class="toggle-row"><span>💬 聊天</span><input type="checkbox" data-tab="chat"></label>
-      <label class="toggle-row"><span>🗓️ 年曆</span><small>青春之箱 2027</small><input type="checkbox" data-tab="calendar"></label>
+      <label class="toggle-row"><span>🗓️ 年曆</span><small>青春之箱 2026／2027</small><input type="checkbox" data-tab="calendar"></label>
     </div>
     <p class="alert" id="s-error" hidden></p>
   </div>

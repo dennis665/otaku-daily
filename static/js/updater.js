@@ -14,13 +14,17 @@
   let checking = false;
   let toast = null;
 
-  // 正在播放影音、表單有輸入內容（搜尋框除外）或正在傳檔案 → 不要自動重新整理
+  // 正在播放影音、有輸入到一半的文字（搜尋框除外；聊天室的輸入框不在 form 裡也要算）、
+  // 正在抽卡演出或正在傳檔案 → 不要自動重新整理
   function busy() {
     const playing = [...document.querySelectorAll('audio, video')].some((m) => !m.paused && !m.ended);
-    const typing = [...document.querySelectorAll('form input:not([type=hidden]):not([type=search]), form textarea')]
-      .some((f) => f.value && f.value !== f.defaultValue);
+    const typing = [...document.querySelectorAll(
+      'input:not([type=hidden]):not([type=search]):not([type=checkbox]):not([type=radio]):not([type=range]):not([readonly]), textarea')]
+      // offsetParent：只算畫面上看得到的欄位（關掉的視窗、沒切到的分頁裡留著舊值的不算，否則永遠不會自動更新）
+      .some((f) => f.value && f.value !== f.defaultValue && f.offsetParent !== null);
+    const drawing = Boolean(document.querySelector('#g-stage:not([hidden])'));   // 🎴 抽卡演出中
     const transferring = document.body.classList.contains('x-busy');   // 📲 傳檔案進行中
-    return playing || typing || transferring;
+    return playing || typing || drawing || transferring;
   }
 
   function showToast() {

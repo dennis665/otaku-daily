@@ -13,7 +13,7 @@
 
   {# 頂部列 #}
   <header class="chat-header">
-    <a class="chat-back" href="/">← 首頁</a>
+    <a class="chat-back" href="/" data-home-back>← 首頁</a>
     <button type="button" class="chat-room-btn" id="btn-open-groups" aria-label="切換或管理群組">
       <span class="chat-room-name" id="active-group-name">載入中…</span>
       <span class="chat-room-count" id="active-group-count"></span>
@@ -204,6 +204,7 @@
     groups: {{ groups_json|safe }},
     invitations: {{ invitations_json|safe }},
     isStaff: {{ request.user.is_staff|yesno:"true,false" }},
+    me: {{ request.user.id }},
     activeGroupId: {{ active_group_id }},
     createdCount: {{ created_count }},
     maxGroups: {{ max_groups }},

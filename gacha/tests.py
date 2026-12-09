@@ -440,7 +440,8 @@ class ExtrasTests(TestCase):
         old = [{"file": c.file, "rarity": "N", "name": c.name, "no": c.no} for c in self.c.values()]
         Work.objects.create(source_id=971, title="新番")
         cards.apply_index({"works": {"970": old}})
-        with mock.patch("notifications.push.send_to_users") as send:
+        # 推播等資料寫進資料庫（交易完成）後才發：測試裡要執行 on_commit 的動作
+        with mock.patch("notifications.push.send_to_users") as send, self.captureOnCommitCallbacks(execute=True):
             cards.apply_index({"works": {"970": old, "971": [{"file": "971/N_abcdef01.webp", "rarity": "N", "name": "x", "no": 1}]}})
         send.assert_called_once()
         self.assertIn("新番", send.call_args[0][2])

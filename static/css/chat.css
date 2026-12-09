@@ -78,8 +78,7 @@ body.chat-page.is-staging {
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  background: rgba(20, 18, 43, 0.9);
-  backdrop-filter: blur(12px);
+  background: rgba(20, 18, 43, 0.96);   /* 不用 backdrop-filter：背景動畫每一格都要重新模糊，手機會卡 */
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -282,7 +281,6 @@ body.chat-page.is-staging {
   background: rgba(34, 31, 66, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: #f6f5ff;
-  backdrop-filter: blur(8px);
 }
 
 .chat-row.is-mine .chat-bubble {
@@ -320,7 +318,6 @@ body.chat-page.is-staging {
   height: 132px;
   object-fit: contain;
   display: block;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
 }
 
 /* 分享卡片（追劇／音樂／影片／活動） */
@@ -331,7 +328,6 @@ body.chat-page.is-staging {
   border: 1px solid rgba(168, 155, 255, 0.28);
   border-radius: 14px;
   overflow: hidden;
-  backdrop-filter: blur(10px);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
 }
 
@@ -421,8 +417,7 @@ body.chat-page.is-staging {
   align-items: flex-end;
   gap: 6px;
   padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
-  background: rgba(20, 18, 43, 0.94);
-  backdrop-filter: blur(12px);
+  background: rgba(20, 18, 43, 0.97);
   border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
 

@@ -16,7 +16,9 @@ from django.db.models import Max
 
 PING_SALT = "chat.ping"
 PING_MAX_AGE = 60 * 60 * 12        # 通行證 12 小時有效，過期時前端改走一般 API 換新的
-DB_VALUE_TTL = 60 * 10             # 從資料庫算出的值保留 10 分鐘
+# 從資料庫算出的值保留 6 小時：新訊息、收回都會主動更新快取（_bump），不用常常回資料庫重算；
+# 原本 10 分鐘，安靜的群組只要有人開著聊天頁就每 10 分鐘叫醒一次資料庫（Neon 依醒著的時間計費）
+DB_VALUE_TTL = 60 * 60 * 6
 PUSHED_VALUE_TTL = 60 * 60 * 24    # 送訊息時寫入的值保留 1 天
 
 
@@ -41,14 +43,28 @@ def latest_id(group_id):
     return _cache().get(_key(group_id), v)
 
 
+def _bump(key, value, ttl):
+    """快取的值只往上加（取較大的）。讀－比－寫中間加鎖：兩個人幾乎同時送訊息時，
+    不會發生較小的編號蓋掉較大的、有人一直看不到對方訊息的情形；搶不到鎖就刪掉，讓下一次從資料庫重算"""
+    import time
+
+    lock = f"{key}:lock"
+    for _ in range(25):
+        if _cache().add(lock, 1, 5):
+            try:
+                cur = _cache().get(key) or 0
+                if value > cur:
+                    _cache().set(key, value, ttl)
+            finally:
+                _cache().delete(lock)
+            return
+        time.sleep(0.02)
+    _cache().delete(key)
+
+
 def note_new_message(group_id, message_id):
     """新訊息存進資料庫後呼叫（等交易完成才更新，避免別人先看到編號卻讀不到訊息）"""
-    def push():
-        cur = _cache().get(_key(group_id)) or 0
-        if message_id > cur:
-            _cache().set(_key(group_id), message_id, PUSHED_VALUE_TTL)
-
-    transaction.on_commit(push)
+    transaction.on_commit(lambda: _bump(_key(group_id), message_id, PUSHED_VALUE_TTL))
 
 
 def forget(group_id):
@@ -73,7 +89,7 @@ def recall_rev(group_id):
 
 
 def note_recall(group_id, ts):
-    transaction.on_commit(lambda: _cache().set(_rev_key(group_id), ts, PUSHED_VALUE_TTL))
+    transaction.on_commit(lambda: _bump(_rev_key(group_id), ts, PUSHED_VALUE_TTL))
 
 
 # ---------- 已讀：有人的已讀位置往前移就換一個版本號，前端比對到不同才去讀大家的已讀位置 ----------

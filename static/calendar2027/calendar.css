@@ -35,19 +35,25 @@ button { font: inherit; }
   width: var(--sw); height: var(--sh);
   overflow: hidden;
   background: linear-gradient(180deg, #fde7ee 0%, #e9f2fb 38%, #cfe6f5 70%, #b9d9ef 100%);
-  transition: filter var(--dur-open) var(--ease-out);
 }
-.stage[data-state="detail"] { filter: blur(2px) brightness(.85); }
+/* 單月全畫面打開時總覽整個被蓋住：背景停止滑動（原本還對整個總覽套模糊濾鏡，手機每一格都要重畫，很耗電） */
+.stage[data-state="detail"] .bg-img { animation-play-state: paused; }
 
 .layer { position: absolute; inset: 0; }
 .layer-bg .bg-img {
-  width: 100%; height: 100%; object-fit: cover; object-position: 50% 0%; display: block;
+  /* 圖片保持原比例（高度＝畫面高、寬度比畫面寬），用 transform 左右移動：交給 GPU 合成，不用每一格重畫整張圖 */
+  height: 100%; width: auto; min-width: 100%; max-width: none;
+  object-fit: cover; object-position: 50% 0%; display: block;
   /* 手機畫面比背景圖窄，兩側會被裁掉：讓背景左右緩慢來回滑動，所有角色都看得到 */
   animation: bg-pan var(--dur-bg-pan, 20s) ease-in-out infinite alternate;
+  will-change: transform;
 }
 @keyframes bg-pan {
-  0%   { object-position: 0% 0%; }
-  100% { object-position: 100% 0%; }
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(calc(var(--sw) - 100%)); }   /* 100%＝圖片本身的寬度：剛好滑到右邊緣 */
+}
+@media (prefers-reduced-motion: reduce) {
+  .layer-bg .bg-img { animation: none; transform: translateX(calc((var(--sw) - 100%) / 2)); }
 }
 .layer-cast, .layer-fx { pointer-events: none; }
 

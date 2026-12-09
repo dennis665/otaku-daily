@@ -121,15 +121,21 @@
   });
 
   // 打開 App 時自動修復：已經允許通知，但伺服器沒有這台裝置（例如測試站資料被清空、金鑰換了）就在背景重新訂閱
+  // 一天檢查一次就好（每次開 App 都查會一直叫醒資料庫）：記住這台上次確認沒問題的訂閱與時間，訂閱換了才馬上再查
+  const REPAIR_KEY = 'ukiyoNotifyChecked';
   async function autoRepair() {
     if (!supported || Notification.permission !== 'granted') return;
     try {
+      const sub = await currentSubscription();
+      const last = JSON.parse(localStorage.getItem(REPAIR_KEY) || 'null');
+      if (sub && last && last.ep === sub.endpoint && Date.now() - last.at < 24 * 3600 * 1000) return;
       const res = await fetch('/notify/api/status/', { loading: false, credentials: 'same-origin' });
       if (!res.ok) return;
       const status = await res.json();
-      const sub = await currentSubscription();
       const ok = sub && sameKey(sub, status.public_key) && status.devices.some((d) => d.endpoint === sub.endpoint);
       if (!ok) await subscribeFresh(status.public_key);
+      const now = await currentSubscription();
+      if (now) localStorage.setItem(REPAIR_KEY, JSON.stringify({ ep: now.endpoint, at: Date.now() }));
     } catch { /* 下次打開再試 */ }
   }
   autoRepair();

@@ -14,7 +14,13 @@ const HOME_URL = '/';
 // 抽到的卡面圖片與抽卡動畫（頁面存進來，這裡只負責優先從手機提供；抽卡分頁可一鍵清除）
 const CARD_CACHE = 'ukiyo-cards';
 const GACHA_ANIM_CACHE = 'ukiyo-gacha-anims';
-const KEEP = [CACHE, WAKE_PAGE_CACHE, WAKE_VIDEO_CACHE, PAGE_CACHE, SONG_CACHE, CARD_CACHE, GACHA_ANIM_CACHE];
+// 年曆圖片／每月影片、功能介紹的截圖與影片：網址帶 ?v=版本，第一次看就整檔存進手機，之後不再經過伺服器
+const MEDIA_CACHE = 'ukiyo-media';
+const KEEP = [CACHE, WAKE_PAGE_CACHE, WAKE_VIDEO_CACHE, PAGE_CACHE, SONG_CACHE, CARD_CACHE, GACHA_ANIM_CACHE, MEDIA_CACHE];
+const isMedia = (url) => url.origin === self.location.origin
+  && (url.pathname.startsWith('/ai/calendar2027/img/') || url.pathname.startsWith('/guide/media/'));
+// Django 打包的靜態檔網址含內容指紋（例如 app.cc9828650eeb.css），內容永遠不變
+const HASHED = /\.[0-9a-f]{12}(\.[a-z0-9]+)$/i;
 const isCardImage = (url) => url.origin === self.location.origin && url.pathname.startsWith('/gacha/img/');
 const isGachaAnim = (url) => url.origin === self.location.origin && url.pathname.startsWith('/static/video/gacha/');
 async function serveCard(req) {
@@ -41,9 +47,89 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(keys.filter((k) => !KEEP.includes(k)).map((k) => caches.delete(k))))
       .then(() => storeWake().catch(() => {}))   // 安裝時沒存成功（例如網路不穩）就在這裡補存
+      .then(() => pruneStatic().catch(() => {}))
+      // 開頁時 SW 還沒醒也能同時向伺服器要頁面（省下 SW 啟動的等待時間）
+      .then(() => (self.registration.navigationPreload ? self.registration.navigationPreload.enable().catch(() => {}) : null))
       .then(() => self.clients.claim())
   );
 });
+
+// 同一支檔案（去掉指紋後同名）只留最新存的那一份，舊版本不會一直累積佔手機空間
+const staticBase = (u) => new URL(u).pathname.replace(HASHED, '$1');
+async function pruneStatic() {
+  const cache = await caches.open(CACHE);
+  const reqs = await cache.keys();
+  const latest = new Map();   // 後存的排在後面
+  reqs.forEach((r) => { if (HASHED.test(new URL(r.url).pathname)) latest.set(staticBase(r.url), r.url); });
+  await Promise.all(reqs.filter((r) => HASHED.test(new URL(r.url).pathname) && latest.get(staticBase(r.url)) !== r.url)
+    .map((r) => cache.delete(r)));
+}
+async function dropOlder(cache, url) {
+  const base = staticBase(url);
+  const reqs = await cache.keys();
+  await Promise.all(reqs.filter((r) => r.url !== url && HASHED.test(new URL(r.url).pathname) && staticBase(r.url) === base)
+    .map((r) => cache.delete(r)));
+}
+
+// 靜態檔：有指紋的手機有就直接用，不再向伺服器確認；沒指紋的先用手機的、背景更新
+async function serveStatic(event) {
+  const req = event.request;
+  const cache = await caches.open(CACHE);
+  const cached = (await cache.match(req)) || (await caches.match(req));
+  const hashed = HASHED.test(new URL(req.url).pathname);
+  if (cached && hashed) return cached;
+  const network = fetch(req).then((res) => {
+    if (res.status === 200) {
+      const copy = res.clone();
+      event.waitUntil(cache.put(req, copy).then(() => (hashed ? dropOlder(cache, req.url) : null)).catch(() => {}));
+    }
+    return res;
+  });
+  if (cached) {
+    event.waitUntil(network.catch(() => {}));
+    return cached;
+  }
+  return network;
+}
+
+// 年曆、功能介紹的圖片與影片：手機有存就從手機提供（影片支援分段讀取）；
+// 沒存過就整檔下載存起來（同一個檔案的舊版本 ?v= 一併刪掉）再提供，之後完全不經過伺服器
+let mediaMem = { url: '', buf: null, type: '' };
+const mediaLoading = new Map();
+function mediaType(url) { return /\.mp4$/i.test(new URL(url).pathname) ? 'video/mp4' : 'image/webp'; }
+async function loadMedia(url) {
+  if (mediaLoading.has(url)) return mediaLoading.get(url);
+  const job = (async () => {
+    const cache = await caches.open(MEDIA_CACHE);
+    let res = await cache.match(url);
+    if (!res) {
+      const net = await fetch(url, { credentials: 'same-origin' });
+      const type = net.headers.get('content-type') || '';
+      // 沒登入會被導到登入頁：不要存
+      if (net.status !== 200 || net.redirected || !/^(image|video)\//.test(type)) return null;
+      await cache.put(url, net.clone());
+      const path = new URL(url).pathname;
+      (await cache.keys()).filter((r) => r.url !== url && new URL(r.url).pathname === path).forEach((r) => cache.delete(r));
+      res = net;
+    }
+    return res;
+  })().finally(() => mediaLoading.delete(url));
+  mediaLoading.set(url, job);
+  return job;
+}
+async function serveMedia(req) {
+  const url = req.url.split('#')[0];
+  if (!req.headers.has('range')) {
+    const res = await loadMedia(url);
+    return res ? res.clone() : fetch(req);
+  }
+  if (mediaMem.url !== url) {
+    const res = await loadMedia(url);
+    if (!res) return fetch(req);
+    mediaMem = { url, buf: await res.clone().arrayBuffer(), type: res.headers.get('content-type') || mediaType(url) };
+  }
+  return rangeResponse(mediaMem.buf, mediaMem.type, req);
+}
 
 // 網路恢復（或按「重新連線」）就自動重新載入，不用把 App 關掉重開
 const offlinePage = (err) => new Response(
@@ -70,9 +156,12 @@ async function offlineFallback(req, err) {
 
 // 開頁：一律走網路（登入狀態才會正確），沒網路才用手機裡存的主頁。
 // 免費主機休眠時 Render 會回 503「應用程式載入中」，或一直等不到回應 → 改顯示我們自己的等待畫面（影片輪播），主機醒了會自動重新載入
-async function openPage(req) {
+async function openPage(req, preload) {
   if (self.navigator && self.navigator.onLine === false) return offlineFallback(req, '離線');
-  const network = fetch(req).then((res) => rememberPage(req, res));
+  // 有開 navigation preload 時，瀏覽器在 SW 啟動的同時就已經送出請求，直接用它的回應
+  const network = Promise.resolve(preload).catch(() => null)
+    .then((pre) => pre || fetch(req))
+    .then((res) => rememberPage(req, res));
   const fallback = (err) => offlineFallback(req, err);
   const slow = new Promise((resolve) => setTimeout(() => resolve('slow'), WAKE_AFTER_MS));
   let res;
@@ -196,21 +285,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 靜態檔案：先用快取，背景更新（分段讀取的影片請求直接走網路）
+  // 年曆、功能介紹的圖片與影片：存在手機
+  if (isMedia(url)) {
+    event.respondWith(serveMedia(req).catch(() => fetch(req)));
+    return;
+  }
+
+  // 靜態檔案（分段讀取的影片請求直接走網路）
   if (url.pathname.startsWith('/static/') && !req.headers.has('range')) {
-    event.respondWith(
-      caches.open(CACHE).then(async (cache) => {
-        const cached = (await cache.match(req)) || (await caches.match(req));
-        const network = fetch(req).then((res) => { if (res.status === 200) cache.put(req, res.clone()); return res; });
-        return cached || network;
-      })
-    );
+    event.respondWith(serveStatic(event).catch(() => fetch(req)));
     return;
   }
 
   // 等待畫面的預覽（/wake/?preview=1）走網路，其他頁面用 openPage
   if (req.mode === 'navigate' && url.pathname !== WAKE_URL) {
-    event.respondWith(openPage(req));
+    event.respondWith(openPage(req, event.preloadResponse));
+  } else if (req.mode === 'navigate' && event.preloadResponse) {
+    event.waitUntil(event.preloadResponse.catch(() => {}));   // 沒用到的預先請求也要等它結束，避免瀏覽器警告
   }
 });
 

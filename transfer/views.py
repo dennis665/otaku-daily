@@ -2,11 +2,13 @@
 檔案本身由裝置之間直接傳，這裡只存檔名與大小。"""
 import json
 import logging
+import time
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.core.cache import cache
+from django.core import signing
+from django.core.cache import caches
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
@@ -25,6 +27,33 @@ User = get_user_model()
 
 MAX_SDP = 64 * 1024
 PLATFORMS = {p for p, _ in Device.PLATFORMS}
+
+# ---------- 不查資料庫的在線回報（跟聊天室的 ping 同一招） ----------
+# App 在前景、傳檔視窗沒開時，前端每 10 秒只打 /transfer/api/ping/?t=通行證：
+# 不讀登入 session、不查資料庫，只在共用快取（caches["chat"]，多個工作程序共用）記「這台剛剛在線」，
+# 並看有沒有人要傳檔給這台（send 時寫一個旗標）；有才做一次完整的 poll（會查資料庫）。
+PING_SALT = "transfer.ping"
+PING_MAX_AGE = 60 * 60 * 12
+
+
+def _live():
+    return caches["chat"]
+
+
+def _seen_key(device_pk):
+    return f"xfer:seen:{device_pk}"
+
+
+def _in_key(device_pk):
+    return f"xfer:in:{device_pk}"
+
+
+def is_online(d):
+    """資料庫的最後回報時間，或快取裡 ping 的時間，在 ONLINE_SECONDS 內就算在線"""
+    if d.online:
+        return True
+    seen = _live().get(_seen_key(d.pk)) or 0
+    return time.time() - seen < ONLINE_SECONDS
 
 
 class InvalidInput(Exception):
@@ -58,7 +87,7 @@ def _clean_name(value):
 
 
 def _device_json(d):
-    return {"id": d.id, "name": d.name, "platform": d.platform, "online": d.online}
+    return {"id": d.id, "name": d.name, "platform": d.platform, "online": is_online(d)}
 
 
 def _limits():
@@ -84,9 +113,10 @@ def _friends_json(user):
     for m in members:
         f = friends.setdefault(m.user_id, {"id": m.user_id, "name": display_name(m.user), "groups": [], "devices": []})
         f["groups"].append(m.group_id)
-    online = timezone.now() - timedelta(seconds=ONLINE_SECONDS)
-    for d in Device.objects.filter(user_id__in=friends, last_seen__gte=online).order_by("-last_seen"):
-        friends[d.user_id]["devices"].append({"id": d.id, "name": d.name, "platform": d.platform, "online": True})
+    recent = timezone.now() - timedelta(days=1)   # 一天內出現過的裝置，再看快取判斷現在是否在線
+    for d in Device.objects.filter(user_id__in=friends, last_seen__gte=recent).order_by("-last_seen"):
+        if is_online(d):
+            friends[d.user_id]["devices"].append({"id": d.id, "name": d.name, "platform": d.platform, "online": True})
     return ([{"id": m.group_id, "name": m.group.name} for m in groups],
             sorted(friends.values(), key=lambda f: (not f["devices"], f["name"].lower())))
 
@@ -140,9 +170,12 @@ def poll(request):
         Q(status__in=[Transfer.WAITING, Transfer.ACCEPTED]) | Q(updated_at__gte=recent)).select_related("to_device__user"))
     _expire(outgoing)
 
+    if not any(t.status == Transfer.WAITING for t in incoming):
+        _live().delete(_in_key(device.pk))   # 沒有等著收的檔案了，ping 不用再叫這台來查
     groups, friends = _friends_json(request.user)
     return JsonResponse({
         "ok": True,
+        "ping": signing.dumps([request.user.id, device.pk], salt=PING_SALT),
         "me": _device_json(device),
         "groups": groups,
         "friends": friends,
@@ -178,7 +211,7 @@ def send(request):
             | Q(status=Transfer.ACCEPTED, updated_at__gte=now - timedelta(minutes=30))).count()
         if active >= MAX_TARGETS:
             raise InvalidInput(f"同時最多傳給 {MAX_TARGETS} 台裝置，請等前面的傳完")
-        if not to.online:
+        if not is_online(to):
             raise InvalidInput(f"「{_peer_name(to, request.user)}」目前不在線上，請先在那台裝置打開 Ukiyo")
         raw = data.get("files")
         if not isinstance(raw, list) or not raw:
@@ -211,7 +244,20 @@ def send(request):
     _cleanup(request.user)
     t = Transfer.objects.create(sender=request.user, from_device=me, to_device=to,
                                 files=files, total_size=total, offer=offer)
+    _live().set(_in_key(to.pk), 1, WAIT_SECONDS + 60)   # 收檔那台下一次 ping 就會來拿
     return JsonResponse({"ok": True, "id": str(t.id)})
+
+
+@require_GET
+def ping(request):
+    """在線回報＋「有沒有人要傳檔給我」：只看通行證與快取，不讀 session、不查資料庫"""
+    try:
+        uid, device_pk = signing.loads(request.GET.get("t") or "", salt=PING_SALT, max_age=PING_MAX_AGE)
+        device_pk = int(device_pk)
+    except (signing.BadSignature, ValueError, TypeError):
+        return JsonResponse({"ok": False, "error": "通行證過期"}, status=403)
+    _live().set(_seen_key(device_pk), time.time(), 300)
+    return JsonResponse({"ok": True, "in": bool(_live().get(_in_key(device_pk)))})
 
 
 def _visible(request, pk):
@@ -311,7 +357,7 @@ def nudge(request):
     if uid not in _friend_ids(request.user):
         return _error("只能通知同一個行程群組的朋友", 404)
     key = f"transfer-nudge:{request.user.id}:{uid}"
-    if not cache.add(key, 1, NUDGE_SECONDS):
+    if not _live().add(key, 1, NUDGE_SECONDS):   # 共用快取：多個工作程序也只放行一次
         return _error("剛剛通知過了，請稍等一下")
     friend = User.objects.get(pk=uid)
     name = display_name(request.user)

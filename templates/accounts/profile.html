@@ -46,7 +46,7 @@
     <p class="av-empty">還沒有收藏到卡片。到「🎴 抽卡」抽到卡片後，就能在這裡選大頭貼。<br><a href="/?tab=gacha">去抽卡 →</a></p>
     {% endif %}
   </section>
-  <p class="switch"><a href="{% url 'player:home' %}">← 回首頁</a></p>
+  <p class="switch"><a href="{% url 'player:home' %}" data-home-back>← 回首頁</a></p>
 </main>
 {% endblock %}
 {% block scripts %}

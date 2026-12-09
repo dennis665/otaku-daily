@@ -58,22 +58,26 @@
   }
 
   // 轉動時隨機播放該作品的抽卡動畫（一般版或 SSR 版），回傳動畫長度（秒）；播不了回傳 0
-  function startAnim(t) {
+  async function startAnim(t) {
     const urls = [t && t.anim, t && t.anim_ssr].filter(Boolean);
-    if (!urls.length) return Promise.resolve(0);
-    video.src = urls[Math.floor(Math.random() * urls.length)];
+    if (!urls.length) return 0;
+    const url = urls[Math.floor(Math.random() * urls.length)];
+    // 跟抽卡分頁共用「存在手機的抽卡動畫」：第一次先整支存起來（最多等 2.5 秒），之後 service worker 直接從手機提供、不耗流量
+    const anims = window.UkiyoGachaAnims;
+    if (anims) await Promise.race([anims.save(url), new Promise((r) => setTimeout(r, 2500))]);
+    video.src = url;
     video.currentTime = 0;
     return new Promise((resolve) => {
       let done = false;
+      const finish = (secs) => { if (!done) { done = true; resolve(secs); } };
       const ok = () => {
-        if (done) return;
-        done = true;
-        video.play().then(() => { stage.classList.add('playing'); resolve(video.duration || 0); }).catch(() => resolve(0));
+        video.play().then(() => { stage.classList.add('playing'); finish(video.duration || 0); }).catch(() => finish(0));
       };
       video.addEventListener('loadedmetadata', ok, { once: true });
       if (video.readyState >= 1) ok();
       video.load();
-      setTimeout(() => { if (!done) { done = true; resolve(0); } }, 4000);   // 網路太慢：不等動畫直接轉
+      // 網路太慢、或 play() 一直沒有回應：不等動畫直接轉（避免轉盤卡在轉動中、按鈕全部鎖住）
+      setTimeout(() => { if (!done) { video.pause(); finish(0); } }, 4000);
     });
   }
   function stopAnim() {

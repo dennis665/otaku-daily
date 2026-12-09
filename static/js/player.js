@@ -286,6 +286,27 @@
   }
   const playSong = () => (mIndex < 0 ? loadSong(0) : audio.play().catch(() => {}));
   $('m-play').addEventListener('click', () => (audio.paused ? playSong() : audio.pause()));
+  // ⬇ 下載：歌在別的網域，瀏覽器會忽略 download 屬性、整個 App 被換成那首歌的網址（音樂停掉、回不來）。
+  // 改成先抓成檔案再存（存在手機的歌由 service worker 直接給，不耗流量）
+  $('m-dl').addEventListener('click', async (e) => {
+    e.preventDefault();
+    if (!curSong) return;
+    const name = $('m-dl').getAttribute('download') || 'song.m4a';
+    try {
+      const res = await fetch(curSong.audio, { mode: 'cors' });
+      if (!res.ok) throw new Error();
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      window.open(curSong.audio, '_blank', 'noopener');
+    }
+  });
   $('m-prev').addEventListener('click', () => loadSong(nextIndex(mLoop(), Math.max(mIndex, 0), queue.length, -1), true, -1));
   $('m-next').addEventListener('click', () => playNext());
   audio.addEventListener('ended', () => (mLoop() === 'ONE' ? audio.play() : playNext()));
@@ -306,6 +327,7 @@
     return plan;
   }
   function dropPlan() {
+    if (plan && plan.ctrl && !plan.url) plan.ctrl.abort();   // 還在下載就停掉（連按下一首時不會一直多下載整首歌）
     if (plan && plan.url && plan.url !== curBlob) URL.revokeObjectURL(plan.url);
     plan = null;
   }
@@ -313,8 +335,9 @@
     const p = planNext();
     if (!p || p.url || p.loading) return;
     p.loading = true;
+    p.ctrl = new AbortController();
     try {
-      const res = await fetch(p.song.audio, { loading: false, mode: 'cors' });   // 存在手機的歌會由 service worker 直接給
+      const res = await fetch(p.song.audio, { loading: false, mode: 'cors', signal: p.ctrl.signal });   // 存在手機的歌會由 service worker 直接給
       if (res.status === 200) {
         const url = URL.createObjectURL(await res.blob());
         if (plan === p) p.url = url; else URL.revokeObjectURL(url);
@@ -325,6 +348,7 @@
   function playNext() {
     const p = planNext();
     if (!p) return;
+    if (!p.url && p.ctrl) p.ctrl.abort();   // 還沒下載完：直接從網路播，不要同一首再下載一次
     plan = null;   // 用掉了
     loadSong(p.index, true, 1, p.url);
   }
@@ -346,8 +370,13 @@
     if (isFinite(audio.duration)) audio.currentTime = (seek.value / 1000) * audio.duration;
     seeking = false;
   });
+  let shownSec = -1;
   audio.addEventListener('timeupdate', () => {
     if (seeking || !isFinite(audio.duration)) return;
+    // 一秒約觸發 4 次：秒數有變才更新畫面（少觸發其他觀察畫面變化的程式）
+    const sec = Math.floor(audio.currentTime);
+    if (sec === shownSec) return;
+    shownSec = sec;
     seek.value = (audio.currentTime / audio.duration) * 1000;
     $('m-cur').textContent = fmt(audio.currentTime);
   });
@@ -743,7 +772,12 @@
   // 登出：刪掉手機裡的個人歌單副本；存的主頁與歌保留，沒網路時仍可以聽存在手機的歌（離線模式）
   const logout = document.querySelector('form[action$="/logout/"]');
   if (logout) logout.addEventListener('submit', () => {
-    try { localStorage.removeItem('myLists'); } catch { /* 忽略 */ }
+    try {
+      localStorage.removeItem('myLists');
+      // 聊天室存在手機的最近訊息（ukiyoChat:帳號:群組）也一起刪掉，換別人登入看不到
+      Object.keys(localStorage).filter((k) => k.startsWith('ukiyoChat:')).forEach((k) => localStorage.removeItem(k));
+      localStorage.removeItem('ukiyoNotifyChecked');   // 換別人登入時重新確認這台的通知訂閱
+    } catch { /* 忽略 */ }
     store.set('loggedOut', true);
   });
   // 已登出、沒網路打開的是存在手機的主頁：不顯示帳號名稱，改標示離線模式

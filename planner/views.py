@@ -82,6 +82,14 @@ def _gcal_url(it):
     })
 
 
+def _my_group_ids(request, user):
+    """我所在的群組編號（同一個請求只查一次；清單裡每筆行程都要判斷能不能編輯）"""
+    ids = getattr(request, "_plan_group_ids", None)
+    if ids is None:
+        ids = request._plan_group_ids = set(GroupMember.objects.filter(user=user).values_list("group_id", flat=True))
+    return ids
+
+
 def serialize(it, user, request):
     return {
         "id": it.id,
@@ -97,7 +105,8 @@ def serialize(it, user, request):
         "groups": [{"id": g.id, "name": g.name} for g in it.groups.all()],
         "creator": display_name(it.creator),
         "is_mine": it.creator_id == user.id,
-        "can_manage": it.can_manage(user),
+        # 同 Itinerary.can_manage，但用預先載入的 groups＋一次查好的我的群組，不必每筆行程查一次資料庫
+        "can_manage": it.creator_id == user.id or any(g.id in _my_group_ids(request, user) for g in it.groups.all()),
         "share_url": request.build_absolute_uri(reverse("planner:share", args=[it.share_token])),
         "gcal_url": _gcal_url(it),
     }
@@ -313,13 +322,16 @@ def itinerary_update(request, pk):
         return _error("只有建立者或群組成員可以修改", 403)
     if it.date_time and it.date_time < timezone.now():
         return _error("已經過去的行程不能修改")
+    before = (it.date_time, it.notify_minutes_before)
     try:
         data = _json_body(request)
         _apply_fields(it, data, request.user)
         group_ids = _pick_groups(it, data, request.user)
     except InvalidInput as exc:
         return _error(str(exc))
-    it.is_notified = False   # 時間或提醒改了，重新提醒
+    # 只有時間或提醒設定改了才重新提醒（只改備註、地點不會把已發過的提醒再發一次）
+    if (it.date_time, it.notify_minutes_before) != before:
+        it.is_notified = False
     with transaction.atomic():
         it.save()
         it.groups.set(group_ids)

@@ -1,6 +1,8 @@
 import hashlib
 import json
 import re
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 from django.conf import settings
@@ -40,10 +42,49 @@ def home(request):
     })
 
 
+class _MediaCache:
+    """從卡面庫讀來的圖片影片放在記憶體，總大小有上限（最久沒用的先丟）：
+    年曆 12 支影片＋介紹頁影片全部留著會吃掉幾十 MB，Render 免費方案只有 512 MB 給兩個工作程序。
+    手機的 service worker 會把這些檔案存起來（ukiyo-media），同一支手機不會一直回來要"""
+    LIMIT = 24 * 1024 * 1024
+
+    def __init__(self):
+        self._d = OrderedDict()
+        self._size = 0
+        self._lock = threading.Lock()
+
+    def get(self, key, load):
+        with self._lock:
+            if key in self._d:
+                self._d.move_to_end(key)
+                return self._d[key]
+        data = load()
+        with self._lock:
+            if key not in self._d and len(data) <= self.LIMIT // 2:
+                self._d[key] = data
+                self._size += len(data)
+                while self._size > self.LIMIT:
+                    _, old = self._d.popitem(last=False)
+                    self._size -= len(old)
+        return data
+
+
+_media_cache = _MediaCache()
+
+
+def _read_media(path):
+    from gacha import cards
+    try:
+        return _media_cache.get(path, lambda: cards.read_file(path))
+    except Http404:
+        raise
+    except Exception:
+        raise Http404
+
+
 # ---------- 📖 功能介紹（第一次使用的人看）：截圖與影片放在不公開的卡面庫 guide/，登入才看得到 ----------
 GUIDE_VERSION = 4   # 介紹頁的截圖或影片重新錄製時加 1，讓手機重新下載
 _GUIDE_FILE = re.compile(r"^[a-z0-9-]+\.(webp|mp4)$")
-_guide_cache = {}
 
 
 @login_required
@@ -58,7 +99,6 @@ def city3d(request):
 # 舊的 mXX（含 2027 月曆的大圖）／pXX（月曆面板透明圖）已不使用
 CALENDAR_VERSION = 3   # 卡面庫 calendar2027/ 的檔案換掉時加 1，讓手機重新下載
 _CAL_FILE = re.compile(r"^(bg|cover|[rt](0[1-9]|1[0-2]))\.webp$|^a(0[1-9]|1[0-2])\.mp4$")
-_cal_cache = {}
 
 
 @login_required
@@ -70,16 +110,16 @@ def calendar2027(request):
 def calendar2027_img(request, name):
     if not _CAL_FILE.match(name):
         raise Http404
-    if name not in _cal_cache:
-        from gacha import cards
-        try:
-            _cal_cache[name] = cards.read_file(f"calendar2027/{name}")
-        except Exception:
-            raise Http404
+    data = _read_media(f"calendar2027/{name}")
     ctype = "video/mp4" if name.endswith(".mp4") else "image/webp"
-    res = _range_response(request, _cal_cache[name], ctype)
-    res["Cache-Control"] = "private, max-age=604800"
+    res = _range_response(request, data, ctype)
+    res["Cache-Control"] = _media_cache_control(request)
     return res
+
+
+def _media_cache_control(request):
+    """網址帶 ?v=版本 的圖片影片內容不會變（換檔時版本加 1），手機可以一直留著用；沒帶版本的保守一點"""
+    return "private, max-age=31536000, immutable" if request.GET.get("v") else "private, max-age=604800"
 
 
 def _range_response(request, data, ctype):
@@ -114,15 +154,10 @@ def guide_media(request, name):
     """介紹頁的截圖與影片；影片支援分段讀取（iPhone 播放影片一定要）"""
     if not _GUIDE_FILE.match(name):
         raise Http404
-    from gacha import cards
-    if name not in _guide_cache:
-        try:
-            _guide_cache[name] = cards.read_file(f"guide/{name}")
-        except Exception:
-            raise Http404
+    data = _read_media(f"guide/{name}")
     ctype = "video/mp4" if name.endswith(".mp4") else "image/webp"
-    res = _range_response(request, _guide_cache[name], ctype)
-    res["Cache-Control"] = "private, max-age=604800"
+    res = _range_response(request, data, ctype)
+    res["Cache-Control"] = _media_cache_control(request)
     return res
 
 
@@ -266,9 +301,14 @@ def wake(request):
 def service_worker(request):
     """service worker 必須從網站根目錄提供，作用範圍才能涵蓋整個網站"""
     # 等待畫面內容的指紋：頁面有改才讓手機重新存一份
-    wake_hash = hashlib.md5(render_to_string("player/wake.html", request=request).encode()).hexdigest()[:10]
-    js = render(request, "player/sw.js", {"wake_hash": wake_hash}).content
-    return HttpResponse(js, content_type="application/javascript")
+    # 瀏覽器每次換頁都會檢查 sw.js 有沒有更新；內容只跟這次部署的檔案有關，算一次就留在記憶體
+    if "sw" not in _sw_cache:
+        wake_hash = hashlib.md5(render_to_string("player/wake.html", request=request).encode()).hexdigest()[:10]
+        _sw_cache["sw"] = render(request, "player/sw.js", {"wake_hash": wake_hash}).content
+    return HttpResponse(_sw_cache["sw"], content_type="application/javascript")
+
+
+_sw_cache = {}
 
 
 def manifest(request):
@@ -337,7 +377,9 @@ def song_requests(request):
     status = _req_status()
     if request.method == "GET":
         qs = SongRequest.objects.select_related("work", "user")
-        if request.GET.get("scope") != "all":
+        # 全站的投稿（含別人的暱稱、備註）只給管理者與處理投稿的帳號看
+        everyone = request.GET.get("scope") == "all" and (request.user.is_staff or request.user.username == settings.SONG_OWNER)
+        if not everyone:
             qs = qs.filter(user=request.user)
         if request.GET.get("pending"):
             qs = qs.exclude(id__in=[int(k) for k in status if k.isdigit()])
@@ -350,7 +392,7 @@ def song_requests(request):
     work = None
     if data.get("work_id"):
         from dramas.models import Work
-        work = Work.objects.filter(pk=data.get("work_id")).first()
+        work = Work.objects.filter(pk=data.get("work_id")).first() if str(data.get("work_id")).isdigit() else None
         if not work:
             return _err("找不到這部作品，請重新選擇")
     if not work and not title:
@@ -363,6 +405,12 @@ def song_requests(request):
         return _err("請貼上 YouTube 影片連結（youtube.com/watch?v=… 或 youtu.be/…）")
     if not (data.get("audio") or data.get("video")):
         return _err("音樂和影片至少要勾一個")
+    # 先做不用連網的檢查（還有幾首待處理、同一個連結投過了），最後才去 YouTube 查長度（最多要等好幾秒）
+    pending = SongRequest.objects.filter(user=request.user).exclude(id__in=[int(k) for k in status if k.isdigit()])
+    if pending.count() >= MAX_PENDING:
+        return _err(f"你還有 {MAX_PENDING} 首投稿等待處理，處理完再投稿")
+    if pending.filter(url=url).exists():
+        return _err("這個連結你已經投稿過了，等待處理中")
     try:
         sec = max(0, int(data.get("sec") or 0))
     except (TypeError, ValueError):
@@ -373,11 +421,6 @@ def song_requests(request):
             return _err("這部影片不存在或是私人影片，請換一個連結")
     if sec > MAX_VIDEO_SEC:
         return _err(f"影片長度 {sec // 60} 分 {sec % 60} 秒，超過 10 分鐘，請找單首歌的影片")
-    pending = SongRequest.objects.filter(user=request.user).exclude(id__in=[int(k) for k in status if k.isdigit()])
-    if pending.count() >= MAX_PENDING:
-        return _err(f"你還有 {MAX_PENDING} 首投稿等待處理，處理完再投稿")
-    if pending.filter(url=url).exists():
-        return _err("這個連結你已經投稿過了，等待處理中")
     r = SongRequest.objects.create(user=request.user, work=work, title="" if work else title, kind=kind, tags=tags, url=url,
                                    audio=bool(data.get("audio")), video=bool(data.get("video")), note=(data.get("note") or "").strip()[:200],
                                    sec=sec)

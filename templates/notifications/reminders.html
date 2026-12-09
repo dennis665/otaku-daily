@@ -65,7 +65,7 @@
     {% endif %}
     <p class="rm-hint">ℹ️ {{ hint }}</p>
   </section>
-  <p class="switch"><a href="{% url 'player:home' %}">← 回首頁</a></p>
+  <p class="switch"><a href="{% url 'player:home' %}" data-home-back>← 回首頁</a></p>
 </main>
 {% endblock %}
 {% block scripts %}

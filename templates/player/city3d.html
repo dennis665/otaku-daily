@@ -45,11 +45,20 @@
   </script>
   <script type="module">
     if (!window.CITY_NO_WEBGL) {
-      await import("{% static 'city3d/city.js' %}");
-      // 城市建好後的第一個畫面出來再拿掉建造中畫面
-      const done = () => document.getElementById('city-loading')?.remove();
-      requestAnimationFrame(() => requestAnimationFrame(done));
-      setTimeout(done, 400);   // 分頁在背景時 requestAnimationFrame 不會跑，用計時器保底
+      try {
+        await import("{% static 'city3d/city.js' %}");
+        // 城市建好後的第一個畫面出來再拿掉建造中畫面
+        const done = () => document.getElementById('city-loading')?.remove();
+        requestAnimationFrame(() => requestAnimationFrame(done));
+        setTimeout(done, 400);   // 分頁在背景時 requestAnimationFrame 不會跑，用計時器保底
+      } catch (err) {
+        // 下載失敗（網路斷掉、換版時舊檔已不存在）或手機記憶體不夠：不要一直停在「建造中」
+        console.error(err);
+        const box = document.getElementById('city-error');
+        box.querySelector('small').innerHTML = '城市載入失敗，請檢查網路後重新整理再試一次。<br><a href="" style="color:#fff">🔄 重新整理</a>　<a href="{% url 'player:home' %}?tab=works" style="color:#fff">← 回到 AI 創作</a>';
+        box.style.display = 'block';
+        document.querySelector('#city-loading i').style.display = 'none';
+      }
     }
   </script>
 </body>
