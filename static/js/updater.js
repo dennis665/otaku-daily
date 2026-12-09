@@ -24,7 +24,8 @@
       .some((f) => f.value && f.value !== f.defaultValue && f.offsetParent !== null);
     const drawing = Boolean(document.querySelector('#g-stage:not([hidden])'));   // 🎴 抽卡演出中
     const transferring = document.body.classList.contains('x-busy');   // 📲 傳檔案進行中
-    return playing || typing || drawing || transferring;
+    const sub = document.body.classList.contains('sub-open');   // 首頁上蓋著子頁面視窗（subpage.js）
+    return playing || typing || drawing || transferring || sub;
   }
 
   function showToast() {
@@ -38,6 +39,7 @@
   }
 
   async function check(force = false) {
+    if (window.UkiyoFrame) return;   // 開在首頁的視窗裡：由外面的首頁檢查
     if (checking || (!force && Date.now() - lastCheck < MIN_GAP_MS)) return;
     checking = true;
     lastCheck = Date.now();
@@ -57,8 +59,13 @@
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (!e.data || e.data.type !== 'notification-click') return;
-      if (typeof window.handleAppLink === 'function' && location.pathname === '/') window.handleAppLink(e.data.url);
-      else location.href = e.data.url;
+      if (window.UkiyoFrame) { window.UkiyoFrame.go(e.data.url); return; }   // 開在首頁的視窗裡
+      const sub = window.UkiyoSub;
+      if (sub && sub.wants(e.data.url)) { sub.open(e.data.url); return; }   // 音樂播放中：用視窗開，音樂不斷
+      if (typeof window.handleAppLink === 'function' && location.pathname === '/') {
+        if (sub) sub.close();
+        window.handleAppLink(e.data.url);
+      } else location.href = e.data.url;
     });
   }
 

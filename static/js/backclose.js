@@ -4,17 +4,19 @@
 // 各視窗原本的開關程式都不用改：這裡只觀察視窗的 hidden 屬性。
 (() => {
   // 會蓋住畫面的視窗；新增這類視窗時加進來（關閉鈕也要加進 CLOSE）
-  const SEL = '.sheet-backdrop, #g-pick, #g-detail, #g-stage, .iv, #u-menu';
+  const SEL = '.sheet-backdrop, #g-pick, #g-detail, #g-stage, .iv, #u-menu, #sub-layer';
   // 按返回時要按的關閉鈕（抽卡動畫的「略過／返回」：播放中按返回＝略過到結果，再按一次才關閉）
   const CLOSE = '[data-close], #g-pick-close, #g-detail-close, #g-skip, .iv-close';
   const stack = [];   // 目前打開的視窗，依打開順序
   let depth = 0;      // 我們在瀏覽紀錄裡多放了幾筆
   let ignore = 0;     // 我們自己退回瀏覽紀錄造成的 popstate，要略過
   let queued = false;
+  let frozen = false;  // 子頁面視窗要回首頁：已經自己退掉紀錄，不再管（見 unwind）
 
   const isOpen = (el) => el.isConnected && !el.hidden;
   function sync() {
     queued = false;
+    if (frozen) return;
     const open = [...document.querySelectorAll(SEL)].filter(isOpen);
     for (let i = stack.length - 1; i >= 0; i -= 1) if (!open.includes(stack[i])) stack.splice(i, 1);
     open.forEach((el) => { if (!stack.includes(el)) stack.push(el); });
@@ -58,6 +60,24 @@
     e.stopPropagation();
     history.back();
   }, true);
+
+  // 這一頁開在首頁的視窗裡（subframe.js）要回首頁：先把多放的紀錄全部退掉，再交給首頁關視窗，
+  // 首頁那邊退一筆就剛好回到打開視窗前
+  window.UkiyoBack = {
+    unwind(cb) {
+      frozen = true;
+      if (!depth) { cb(); return; }
+      const n = depth;
+      depth = 0;
+      stack.length = 0;
+      ignore += 1;
+      let done = false;
+      const fin = () => { if (!done) { done = true; cb(); } };
+      window.addEventListener('popstate', fin, { once: true });
+      setTimeout(fin, 800);
+      history.go(-n);
+    },
+  };
 
   const start = () => {
     new MutationObserver(schedule).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });

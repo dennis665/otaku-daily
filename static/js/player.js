@@ -975,6 +975,7 @@
   refreshChatUnread();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshChatUnread(); });
   window.addEventListener('pageshow', (e) => { if (e.persisted) { chatCheckedAt = 0; refreshChatUnread(); } });   // 從聊天室按返回回來
+  window.addEventListener('ukiyo-sub-close', () => { chatCheckedAt = 0; refreshChatUnread(); });   // 關掉蓋在首頁上的子頁面（subpage.js）
 
   // 點通知時 App 已經開著：切到指定分頁，並交給該分頁處理其他參數（例如群組邀請）
   window.handleAppLink = (url) => {

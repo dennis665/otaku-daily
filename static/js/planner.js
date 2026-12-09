@@ -556,8 +556,10 @@
   if (launchInvite) loading.then(() => promptInvite(launchInvite));
 
   // 從青春之箱行事曆點日期進來：?tab=plan&from=cal&new=2026-12-24（新增那天的行程）或 &item=12（打開那筆行程）
-  const launch = window.appLaunchParams;
+  let launch = window.appLaunchParams;
   const fromCalendar = Boolean(launch && launch.get('from') === 'cal');
+  // 行事曆開在首頁的視窗裡（音樂播放中，見 subpage.js）：回行事曆時也用視窗開，不換頁
+  let calViaSub = false;
   // 行事曆用 location.replace 換到這裡，這裡存檔或取消也用 replace 換回去，瀏覽紀錄只留「首頁 → 行事曆」。
   // 表單打開時 backclose.js 多放了一筆，要等它退掉（popstate）才能換頁，否則 history.back() 會把換頁取消。
   let calMonth = (launch && launch.get('ym')) || '';
@@ -569,6 +571,7 @@
   function stopCalendar() {
     calActive = false;
     calObservers.forEach((o) => o.disconnect());
+    calObservers.length = 0;
   }
   function calUrl() {
     const m = /^(\d{4})-(\d{2})/.exec(calMonth);
@@ -580,16 +583,31 @@
     if (open) closeSheet(open);   // 下面的觀察者接手換頁
     else leaveCalendar();
   }
+  function leaveNav() {
+    if (calViaSub && window.UkiyoSub) {
+      const u = calUrl();
+      stopCalendar();
+      leavingCal = false;
+      calViaSub = false;
+      window.UkiyoSub.open(u);
+      return;
+    }
+    location.replace(calUrl());
+  }
   function leaveCalendar() {
     if (leavingCal) return;
     leavingCal = true;
-    if (!(history.state && history.state.ukiyoSheet)) { location.replace(calUrl()); return; }
+    if (!(history.state && history.state.ukiyoSheet)) { leaveNav(); return; }
     let done = false;
-    const go = () => { if (!done) { done = true; location.replace(calUrl()); } };
+    const go = () => { if (!done) { done = true; leaveNav(); } };
     window.addEventListener('popstate', go, { once: true });
     setTimeout(go, 800);
   }
-  if (fromCalendar) {
+  function startFromCalendar() {
+    stopCalendar();
+    calActive = true;
+    leavingCal = false;
+    calMonth = launch.get('ym') || '';
     // 從行事曆開的表單一關掉（存檔、取消、✕、返回鍵）就回行事曆
     const watch = (id) => {
       const o = new MutationObserver(() => { if (calActive && $(id).hidden) leaveCalendar(); });
@@ -631,9 +649,17 @@
       }
     });
   }
+  if (fromCalendar) startFromCalendar();
 
   // App 已開著時點通知：重新讀取後處理邀請
   window.addEventListener('app-link', async (e) => {
+    if (e.detail.get('from') === 'cal') {   // 從首頁視窗裡的行事曆點進來（subpage.js）
+      launch = e.detail;
+      calViaSub = true;
+      kickLoad();
+      startFromCalendar();
+      return;
+    }
     kickLoad();
     await loading;
     await quietReload();

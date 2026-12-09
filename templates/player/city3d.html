@@ -31,6 +31,7 @@
       <p id="city-error"><small>這台裝置的瀏覽器不支援 3D 繪圖（WebGL）。<br><a href="{% url 'player:home' %}?tab=works" style="color:#fff">← 回到 AI 創作</a></small></p>
     </div>
   </div>
+  <script src="{% static 'js/subframe.js' %}"></script>
   <script>
     // 不支援 WebGL 的瀏覽器：直接提示，不載入城市
     (function () {

@@ -156,15 +156,21 @@
   function leaveTo(url) {
     const cal = window.AohakoCalendar;
     if (cal.leaving) return;
+    // 開在首頁的視窗裡（Ukiyo 的 subframe.js）、要回首頁：交給外面的首頁關視窗，不在視窗裡換頁
+    const nav = (u) => {
+      if (window.UkiyoFrame && new URL(u, location.href).pathname === "/") window.UkiyoFrame.toParent(u);
+      else location.replace(u);
+    };
     const steps = (history.state && history.state.daySheet ? 1 : 0) + (history.state && history.state.month ? 1 : 0);
-    if (!steps) { location.replace(url); return; }
+    if (!steps) { nav(url); return; }
     cal.leaving = true;
     let done = false;
-    const go = () => { if (!done) { done = true; location.replace(url); } };
+    const go = () => { if (!done) { done = true; nav(url); } };
     addEventListener("popstate", go, { once: true });
     setTimeout(go, 800);   // 保險：沒收到 popstate 也照樣換頁
     history.go(-steps);
   }
+  window.AohakoCalendar.leaveTo = leaveTo;
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !sheet.hidden) { e.stopImmediatePropagation(); closeSheet(); }
   }, true);

@@ -736,3 +736,32 @@ body.offline-mode #guide-open, body.offline-mode .guide-hint { display: none !im
 .e-date { display: flex; gap: 8px; }
 .e-date select { flex: 1; }
 .e-date select[hidden] { display: none; }
+
+/* ---------- 音樂不斷線：首頁上蓋著的子頁面視窗與 ♪ 迷你播放器（static/js/subpage.js） ---------- */
+.sub-layer { position: fixed; left: 0; right: 0; top: 0; height: 100%; z-index: 880; background: var(--bg);
+  /* iframe 裡拿不到瀏海、底部橫條的安全範圍，由外框讓開 */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+.sub-layer[hidden] { display: none; }
+.sub-frame { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
+/* 被蓋住的首頁不畫（省電、不卡）；音樂元素不受影響 */
+body.sub-open { overflow: hidden; }
+body.sub-open > :not(#sub-layer):not(#mini):not(.page-loader):not(.update-toast):not(script) { visibility: hidden; content-visibility: hidden; }
+
+.mini { position: fixed; right: calc(env(safe-area-inset-right) + 8px); top: var(--mini-y, 72%); z-index: 890;
+  display: flex; align-items: center; gap: 8px; transform: translateY(-50%); }
+.mini[hidden] { display: none; }
+/* 首頁自己的視窗或抽卡演出開著時先藏起來，免得蓋在上面 */
+body.sheet-open:not(.sub-open) .mini, body:has(#g-stage:not([hidden])) .mini, body:has(#g-detail:not([hidden])) .mini { display: none; }
+.mini-fab { width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); padding: 0;
+  background: linear-gradient(135deg, #ff7eb3, #7a5cff); color: #fff; font-size: 22px; line-height: 1;
+  box-shadow: 0 6px 18px rgba(0,0,0,.45); touch-action: none; cursor: grab; opacity: .92; }
+.mini-fab span { display: inline-block; }
+.mini-fab.is-playing span { animation: mini-bob 1.2s ease-in-out infinite; }
+@keyframes mini-bob { 0%, 100% { transform: translateY(1px) rotate(-8deg); } 50% { transform: translateY(-3px) rotate(8deg); } }
+.mini-card { width: min(230px, calc(100vw - 80px)); padding: 10px 12px; border-radius: 16px; background: rgba(30, 27, 61, .97);
+  border: 1px solid var(--line); box-shadow: 0 10px 28px rgba(0,0,0,.5); }
+.mini-card[hidden] { display: none; }
+.mini-name { font-size: 13px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 8px; }
+.mini-btns { display: flex; justify-content: space-between; gap: 4px; }
+.mini-btns button { flex: 1; height: 36px; border: 0; border-radius: 10px; background: rgba(255,255,255,.08); color: #fff; font-size: 17px; }
+.mini-btns .mini-play { background: linear-gradient(135deg, #ff7eb3, #7a5cff); }

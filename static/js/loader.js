@@ -133,8 +133,10 @@
       return;
     }
     if (res.redirected) {
-      navigate();
       done();
+      // 開在首頁視窗裡（subframe.js）、導向首頁：交給外面的首頁，不在視窗裡再開一個首頁
+      if (window.UkiyoFrame && new URL(res.url).pathname === '/') { window.UkiyoFrame.home(res.url); return; }
+      navigate();
       location.replace(res.url);
       return;
     }

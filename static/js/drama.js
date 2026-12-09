@@ -242,25 +242,34 @@
   // 網址 ?tab=drama&work=<作品編號>（聊天室分享卡片「到追劇分頁看」）：只顯示那一部，上方「✕ 顯示全部」回到原本的清單
   // player.js 切完分頁就把網址參數清掉了，所以從它留下的 window.appLaunchParams 讀
   // （舊的分享卡片是 &dq=<作品名>：改成在探索劇庫搜尋這個名稱）
-  const launch = window.appLaunchParams || new URLSearchParams(location.search);
-  pinWork = launch.get('tab') === 'drama' ? (launch.get('work') || '') : '';
-  const urlDq = launch.get('tab') === 'drama' ? launch.get('dq') : '';
-  // 分享的作品不一定有追，所以一律在「探索劇庫」裡顯示
-  if (pinWork || urlDq) {
-    view = 'explore';
-    if (!pinWork) {
-      label.explore = '';
-      search.value = urlDq;
-      clearBtn.hidden = false;
+  function applyLaunch(launch) {
+    pinWork = launch.get('tab') === 'drama' ? (launch.get('work') || '') : '';
+    const urlDq = launch.get('tab') === 'drama' ? launch.get('dq') : '';
+    // 分享的作品不一定有追，所以一律在「探索劇庫」裡顯示
+    if (pinWork || urlDq) {
+      view = 'explore';
+      if (!pinWork) {
+        label.explore = '';
+        search.value = urlDq;
+        clearBtn.hidden = false;
+      }
+      $('d-views').querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x.dataset.view === 'explore'));
+      $('d-tools').hidden = false;
+      search.placeholder = '搜尋整個劇庫（中文、日文、別名都可以）';
     }
-    $('d-views').querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x.dataset.view === 'explore'));
-    $('d-tools').hidden = false;
-    search.placeholder = '搜尋整個劇庫（中文、日文、別名都可以）';
+    return Boolean(pinWork || urlDq);
   }
+  applyLaunch(window.appLaunchParams || new URLSearchParams(location.search));
+
   let started = false;
   const start = () => { if (!started) { started = true; load(); } };
   tab.addEventListener('click', start);
   if (tab.classList.contains('active')) start();
+  // 首頁視窗裡的聊天室點「到追劇分頁看」（subpage.js 交給 handleAppLink）：App 沒重新開，在這裡套用
+  window.addEventListener('app-link', (e) => {
+    if (e.detail.get('tab') !== 'drama' || !applyLaunch(e.detail)) return;
+    if (started) restart(); else start();
+  });
   // 分頁上的追劇數：分頁有打開才讀（關掉的分頁不打 API）
   const loadCount = () => getJSON('/dramas/api/mine/?size=5', { loading: false })
     .then((d) => { mineTotal = d.total; paintCount(); }).catch(() => { $('d-count').textContent = '!'; });
