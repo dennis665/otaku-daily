@@ -32,7 +32,7 @@
 
   // ---------- 分頁切換 ----------
   document.querySelectorAll('.tab').forEach((tab) => {
-    if (tab.matches('a[href], .tab-add')) return;   // 💬 聊天、🗓️ 年曆是連結（另一個頁面）、＋ 是開設定，不參與分頁切換
+    if (tab.matches('a[href], .tab-add')) return;   // 💬 聊天、🗓️ 行事曆是連結（另一個頁面）、＋ 是開設定，不參與分頁切換
     tab.addEventListener('click', () => {
       document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === tab));
       document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${tab.dataset.tab}`));

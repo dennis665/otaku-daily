@@ -227,7 +227,7 @@
   });
   const showError = (id, msg) => { const p = $(id); p.textContent = msg; p.hidden = !msg; };
 
-  // ---------- 💰 固定消費：每月／每年固定哪天的支出，只有自己看得到，顯示在青春之箱年曆上 ----------
+  // ---------- 💰 固定消費：每月／每年固定哪天的支出，只有自己看得到，顯示在青春之箱行事曆上 ----------
   const money = (n) => `$${Number(n || 0).toLocaleString('zh-TW')}`;
   const whenExpense = (e) => (e.period === 'YEARLY' ? `每年 ${e.month}/${e.day}` : `每月 ${e.day} 號`);
   async function loadExpenses() {
@@ -239,7 +239,7 @@
   function renderExpenses() {
     list.innerHTML = '';
     if (!expenses.length) {
-      list.append(el('p', 'empty', '還沒有固定消費。按「＋ 新增固定消費」記下每月或每年固定要付的項目（例如訂閱、房租、保險），會顯示在 🗓️ 年曆上'));
+      list.append(el('p', 'empty', '還沒有固定消費。按「＋ 新增固定消費」記下每月或每年固定要付的項目（例如訂閱、房租、保險），會顯示在 🗓️ 行事曆上'));
       return;
     }
     const monthly = expenses.filter((e) => e.period === 'MONTHLY').reduce((t, e) => t + e.amount, 0);
@@ -392,7 +392,7 @@
       .then(async () => {
         // 先讀好最新行程再關表單，不要在重新讀取前閃一下「還沒有行程」
         view = body.date_time ? 'upcoming' : 'tbd';
-        // 從年曆來的關掉表單後換回年曆（回到行程那個月）
+        // 從行事曆來的關掉表單後換回行事曆（回到行程那個月）
         if (calActive) { backToCalendar(body.date_time); return; }
         await reload();
         closeSheet('p-sheet');
@@ -532,7 +532,7 @@
   $('p-new').addEventListener('click', () => (view === 'expense' ? openExpense() : openForm()));
 
   // 分頁有打開才讀（新帳號預設只開音樂）：關掉的分頁不打 API，伺服器與資料庫都省；
-  // 之後打開分頁、點通知、從年曆或活動頁用到行程時才開始讀（kickLoad）
+  // 之後打開分頁、點通知、從行事曆或活動頁用到行程時才開始讀（kickLoad）
   let loaded = false;
   let kickLoad;
   const loading = new Promise((resolve) => { kickLoad = resolve; })
@@ -555,15 +555,15 @@
   const launchInvite = window.appLaunchParams && window.appLaunchParams.get('invite');
   if (launchInvite) loading.then(() => promptInvite(launchInvite));
 
-  // 從青春之箱年曆點日期進來：?tab=plan&from=cal&new=2026-12-24（新增那天的行程）或 &item=12（打開那筆行程）
+  // 從青春之箱行事曆點日期進來：?tab=plan&from=cal&new=2026-12-24（新增那天的行程）或 &item=12（打開那筆行程）
   const launch = window.appLaunchParams;
   const fromCalendar = Boolean(launch && launch.get('from') === 'cal');
-  // 年曆用 location.replace 換到這裡，這裡存檔或取消也用 replace 換回去，瀏覽紀錄只留「首頁 → 年曆」。
+  // 行事曆用 location.replace 換到這裡，這裡存檔或取消也用 replace 換回去，瀏覽紀錄只留「首頁 → 行事曆」。
   // 表單打開時 backclose.js 多放了一筆，要等它退掉（popstate）才能換頁，否則 history.back() 會把換頁取消。
   let calMonth = (launch && launch.get('ym')) || '';
   let leavingCal = false;
-  // 年曆開的表單還開著：關掉就回年曆。沒開成表單（找不到、不能編輯）就當成一般進入行程頁，
-  // 觀察者也要停掉，否則之後自己開的表單一關掉也會跳回年曆
+  // 行事曆開的表單還開著：關掉就回行事曆。沒開成表單（找不到、不能編輯）就當成一般進入行程頁，
+  // 觀察者也要停掉，否則之後自己開的表單一關掉也會跳回行事曆
   let calActive = fromCalendar;
   const calObservers = [];
   function stopCalendar() {
@@ -590,7 +590,7 @@
     setTimeout(go, 800);
   }
   if (fromCalendar) {
-    // 從年曆開的表單一關掉（存檔、取消、✕、返回鍵）就回年曆
+    // 從行事曆開的表單一關掉（存檔、取消、✕、返回鍵）就回行事曆
     const watch = (id) => {
       const o = new MutationObserver(() => { if (calActive && $(id).hidden) leaveCalendar(); });
       o.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
