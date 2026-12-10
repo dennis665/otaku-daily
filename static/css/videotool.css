@@ -52,6 +52,8 @@
 .vt-seg .vt-btns button[disabled] { opacity: .35; }
 .vt-seg .vt-vol { grid-column: 2 / 4; display: flex; align-items: center; gap: 8px; font-size: .78rem; color: var(--muted); }
 .vt-seg .vt-vol input { flex: 1; accent-color: var(--cyan); }
+.vt-seg .vt-speed { grid-column: 2 / 4; display: flex; align-items: center; gap: 8px; font-size: .78rem; color: var(--muted); }
+.vt-seg .vt-speed select { flex: 1; background: var(--bg2, #1b1830); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-size: .85rem; }
 .vt-seg .vt-vol output { width: 42px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
 .vt-seg.playing { background: rgba(255, 111, 174, .08); }
 

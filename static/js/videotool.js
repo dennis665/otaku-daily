@@ -60,6 +60,64 @@ window.VideoTool = (() => {
   const autoOn = () => $('vt-auto').checked;
   const even = (n) => Math.max(2, Math.round(n / 2) * 2);
 
+  // ---------- ⏩ 倍速 ----------
+  const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+  const segLen = (s) => (s.end - s.start) / (s.speed || 1);   // 這段在成品裡的長度
+  const speedText = (v) => `${v}×`;
+  // 變速不變調（WSOLA）：每 43 毫秒取一小塊，找波形最接近的位置疊起來，長度變成 outLen、音高不變
+  function stretch(buf, speed, outLen) {
+    const N = 2048;
+    const Hs = N / 2;
+    const Ha = Hs * speed;
+    const TOL = 512;
+    const chs = [];
+    for (let ch = 0; ch < buf.numberOfChannels; ch += 1) chs.push(buf.getChannelData(ch));
+    const inLen = buf.length;
+    const mono = new Float32Array(inLen);
+    chs.forEach((d) => { for (let i = 0; i < inLen; i += 1) mono[i] += d[i]; });
+    const win = new Float32Array(N);
+    for (let i = 0; i < N; i += 1) win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N);
+    const outs = chs.map(() => new Float32Array(outLen + N));
+    const norm = new Float32Array(outLen + N);
+    const maxPos = Math.max(0, inLen - N);
+    const corr = (a, b, step) => {
+      let sum = 0;
+      for (let i = 0; i < N; i += step) sum += mono[a + i] * mono[b + i];
+      return sum;
+    };
+    let prev = 0;
+    for (let k = 0; k * Hs < outLen; k += 1) {
+      let pos = Math.min(maxPos, Math.round(k * Ha));
+      if (k > 0) {
+        const want = Math.min(maxPos, prev + Hs);   // 上一塊自然延續的位置
+        const lo = Math.max(0, pos - TOL);
+        const hi = Math.min(maxPos, pos + TOL);
+        let best = pos;
+        let bestV = -Infinity;
+        for (let c = lo; c <= hi; c += 8) { const v = corr(c, want, 8); if (v > bestV) { bestV = v; best = c; } }
+        const lo2 = Math.max(0, best - 7);
+        const hi2 = Math.min(maxPos, best + 7);
+        bestV = -Infinity;
+        for (let c = lo2; c <= hi2; c += 1) { const v = corr(c, want, 2); if (v > bestV) { bestV = v; best = c; } }
+        pos = best;
+      }
+      prev = pos;
+      const o = k * Hs;
+      const n = Math.min(N, inLen - pos);
+      for (let i = 0; i < n; i += 1) {
+        const w = win[i];
+        norm[o + i] += w;
+        for (let ch = 0; ch < chs.length; ch += 1) outs[ch][o + i] += chs[ch][pos + i] * w;
+      }
+    }
+    const res = new AudioBuffer({ numberOfChannels: chs.length, length: Math.max(1, outLen), sampleRate: buf.sampleRate });
+    outs.forEach((d, ch) => {
+      const out = res.getChannelData(ch);
+      for (let i = 0; i < outLen; i += 1) out[i] = norm[i] > 1e-3 ? d[i] / Math.max(norm[i], 0.5) : 0;
+    });
+    return res;
+  }
+
   // 輸出尺寸：iPhone 16 Plus 直式／橫式（19.5:9），或跟第一段一樣（原片比選的畫質小就不放大）
   function outSize() {
     const q = QUALITY[pick('vt-q')];
@@ -288,7 +346,7 @@ window.VideoTool = (() => {
     if (!cur) return;
     const end = outPt === null ? cur.duration : outPt;
     if (end - inPt < MIN_SEG) { alert('結束時間要比開始晚至少 0.05 秒'); return; }
-    const seg = { id: nextId++, clipId: cur.id, start: inPt, end, gain: 1 };
+    const seg = { id: nextId++, clipId: cur.id, start: inPt, end, gain: 1, speed: 1 };
     segs.push(seg);
     paintSegs();
     queueAnalyze(seg);
@@ -307,17 +365,18 @@ window.VideoTool = (() => {
       const li = document.createElement('li');
       li.className = 'vt-seg';
       li.dataset.id = String(s.id);
-      li.innerHTML = `<div class="vt-info"><b>${esc(c ? c.name : '')}</b><small>${fmt(s.start)} → ${fmt(s.end)}（${fmt(s.end - s.start)} 秒）${c && !c.hasAudio ? '・無聲' : ''}</small><small class="vt-auto">${autoText(s)}</small></div>
+      li.innerHTML = `<div class="vt-info"><b>${esc(c ? c.name : '')}</b><small>${fmt(s.start)} → ${fmt(s.end)}（${fmt(s.end - s.start)} 秒${s.speed !== 1 ? ` → ${speedText(s.speed)} ${fmt(segLen(s))} 秒` : ''}）${c && !c.hasAudio ? '・無聲' : ''}</small><small class="vt-auto">${autoText(s)}</small></div>
         <div class="vt-btns">
           <button type="button" data-act="play" aria-label="預覽這段">▶</button>
           <button type="button" data-act="up" aria-label="往前" ${i === 0 ? 'disabled' : ''}>↑</button>
           <button type="button" data-act="down" aria-label="往後" ${i === segs.length - 1 ? 'disabled' : ''}>↓</button>
           <button type="button" data-act="del" aria-label="刪除">✕</button>
         </div>
-        <label class="vt-vol">🎚 <span class="vt-vol-label">${autoOn() ? '微調' : '音量'}</span><input type="range" min="0" max="200" step="5" value="${Math.round(s.gain * 100)}"><output>${Math.round(s.gain * 100)}%</output></label>`;
+        <label class="vt-vol">🎚 <span class="vt-vol-label">${autoOn() ? '微調' : '音量'}</span><input type="range" min="0" max="200" step="5" value="${Math.round(s.gain * 100)}"><output>${Math.round(s.gain * 100)}%</output></label>
+        <label class="vt-speed">⏩ 速度<select aria-label="播放速度">${SPEEDS.map((v) => `<option value="${v}" ${v === s.speed ? 'selected' : ''}>${speedText(v)}${v === 1 ? ' 原速' : v < 1 ? ' 慢動作' : ''}</option>`).join('')}</select></label>`;
       ol.append(li);
     });
-    const total = segs.reduce((n, s) => n + (s.end - s.start), 0);
+    const total = segs.reduce((n, s) => n + segLen(s), 0);
     $('vt-segs-total').textContent = segs.length ? `${segs.length} 段・共 ${fmtLen(total)}` : '';
     $('vt-segs-card').hidden = !segs.length;
     $('vt-out-card').hidden = !segs.length;
@@ -325,7 +384,7 @@ window.VideoTool = (() => {
   }
 
   function paintEstimate() {
-    const total = segs.reduce((n, s) => n + (s.end - s.start), 0);
+    const total = segs.reduce((n, s) => n + segLen(s), 0);
     const o = outSize();
     if (!segs.length || !o) { $('vt-est').textContent = ''; return; }
     const bytes = (total * (o.bitrate + AUDIO_BITRATE)) / 8;
@@ -354,6 +413,14 @@ window.VideoTool = (() => {
     s.gain = Number(e.target.value) / 100;
     li.querySelector('output').textContent = `${e.target.value}%`;
     if (preview && preview.list[preview.i] === s) setVol(effGain(s));
+  });
+  $('vt-segs').addEventListener('change', (e) => {
+    if (e.target.tagName !== 'SELECT') return;
+    const s = segs.find((x) => String(x.id) === e.target.closest('.vt-seg').dataset.id);
+    if (!s) return;
+    s.speed = Number(e.target.value) || 1;
+    if (preview && preview.list[preview.i] === s) video().playbackRate = s.speed;
+    paintSegs();
   });
 
   // ---------- 預覽（在剪輯畫面依序播放；音量超過 100% 的部分預覽聽不出來，輸出時才會放大） ----------
@@ -384,6 +451,8 @@ window.VideoTool = (() => {
       paintClips();
     }
     setVol(effGain(s));
+    v.preservesPitch = true;   // 預覽變速時聲音不變調
+    v.playbackRate = s.speed || 1;
     seekTo(s.start);
     const play = () => { if (preview === keep) v.play().catch(() => stopPreview()); };
     if (v.readyState >= 1) play(); else v.addEventListener('loadedmetadata', play, { once: true });
@@ -392,6 +461,7 @@ window.VideoTool = (() => {
     if (!preview) return;
     preview = null;
     video().pause();
+    video().playbackRate = 1;
     setVol(1);
     document.querySelectorAll('.vt-seg.playing').forEach((x) => x.classList.remove('playing'));
   }
@@ -421,7 +491,7 @@ window.VideoTool = (() => {
     $('vt-busy').hidden = false;
     let wake = null;
     try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch { /* 不支援就算了 */ }
-    const total = segs.reduce((n, s) => n + (s.end - s.start), 0);
+    const total = segs.reduce((n, s) => n + segLen(s), 0);
     const started = Date.now();
     const progress = (done, label) => {
       const p = Math.min(1, done / total);
@@ -451,22 +521,25 @@ window.VideoTool = (() => {
       for (let k = 0; k < segs.length; k += 1) {
         const s = segs[k];
         const c = clipOf(s);
-        const len = s.end - s.start;
+        const len = s.end - s.start;   // 原片長度
+        const sp = s.speed || 1;
         const label = `第 ${k + 1}／${segs.length} 段`;
         const input = new MB.Input({ formats: MB.ALL_FORMATS, source: new MB.BlobSource(c.file) });
         try {
           // 影像：解出每一格（自動轉正直式影片），縮放放到成品畫面中間
           const vt = await input.getPrimaryVideoTrack();
           const sink = new MB.CanvasSink(vt, { width: W, height: H, fit, poolSize: 2 });
+          let nextAt = -1;   // 加速時一秒最多放 30 格，多的跳過（檔案不會變大）
           for await (const wc of sink.canvases(s.start, s.end)) {
             if (cancelled) throw new Error('cancel');
-            const a = Math.max(0, wc.timestamp - s.start);
-            const b = Math.min(len, wc.timestamp + wc.duration - s.start);
-            if (b - a <= 0.0005) continue;
+            const a = Math.max(0, wc.timestamp - s.start) / sp;
+            const b = Math.min(len, wc.timestamp + wc.duration - s.start) / sp;
+            if (b - a <= 0.0005 || a < nextAt) continue;
+            nextAt = a + 1 / 30 - 0.002;
             ctx.fillStyle = '#000';
             ctx.fillRect(0, 0, W, H);
             ctx.drawImage(wc.canvas, 0, 0, W, H);
-            await vsrc.add(t + a, b - a);
+            await vsrc.add(t + a, Math.max(b - a, Math.min(1 / 30, len / sp - a)));
             progress(t + b, label);
           }
           // 聲音：每 30 秒一批，用 OfflineAudioContext 統一成 48kHz 立體聲並套用音量；沒聲音的片段補靜音，畫面和聲音才對得上
@@ -490,13 +563,15 @@ window.VideoTool = (() => {
                   if (when >= 0) node.start(when); else node.start(0, -when);
                 }
               }
-              await asrc.add(await off.startRendering());
+              const rendered = await off.startRendering();
+              // 變速：成品長度＝原長÷速度，聲音用 WSOLA 伸縮（不變調）
+              await asrc.add(sp === 1 ? rendered : stretch(rendered, sp, Math.max(1, Math.round(((to - from) / sp) * SR))));
             }
           }
         } finally {
           input.dispose();
         }
-        t += len;
+        t += len / sp;
       }
       $('vt-busy-text').textContent = '收尾中…';
       await output.finalize();
