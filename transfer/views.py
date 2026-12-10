@@ -87,7 +87,8 @@ def _clean_name(value):
 
 
 def _device_json(d):
-    return {"id": d.id, "name": d.name, "platform": d.platform, "online": is_online(d)}
+    return {"id": d.id, "name": d.name, "platform": d.platform, "online": is_online(d),
+            "seen": d.last_seen.isoformat()}
 
 
 def _limits():

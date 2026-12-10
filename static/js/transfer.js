@@ -459,6 +459,14 @@
     renderPick();
   }
 
+  // 同名裝置（例如好幾台「Windows 電腦」）靠最後上線時間分辨
+  function ago(iso) {
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 3600) return `${Math.max(1, Math.round(s / 60))} 分鐘前`;
+    if (s < 86400) return `${Math.round(s / 3600)} 小時前`;
+    return `${Math.round(s / 86400)} 天前`;
+  }
+
   function devButton(d, label, sub) {
     const on = targets.has(d.id);
     const b = el('button', `x-dev${on ? ' active' : ''}${d.online ? '' : ' off'}`);
@@ -468,7 +476,7 @@
     const name = el('span', 'x-dev-name', label);
     if (sub) name.append(el('small', '', sub));
     b.append(el('span', 'x-dev-icon', icon(d.platform)), name,
-      el('span', 'x-dev-state', on ? '✔ 已選' : (d.online ? '● 在線' : '不在線')));
+      el('span', 'x-dev-state', on ? '✔ 已選' : (d.online ? '● 在線' : `不在線${d.seen ? `・${ago(d.seen)}` : ''}`)));
     if (d.online) b.addEventListener('click', () => toggleTarget(d.id));
     return b;
   }
