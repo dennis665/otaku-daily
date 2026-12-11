@@ -39,6 +39,7 @@ window.VideoTool = (() => {
   // AudioContext 要在使用者按按鈕時才能建立／恢復，所以在播放、預覽按鈕裡呼叫 ensureAudio()
   let actx = null;
   let gainNode = null;
+  let bufGain = null;   // 變速預覽的聲音
   function ensureAudio() {
     try {
       if (!actx) {
@@ -48,9 +49,11 @@ window.VideoTool = (() => {
         gainNode = actx.createGain();
         actx.createMediaElementSource(video()).connect(gainNode);
         gainNode.connect(actx.destination);
+        bufGain = actx.createGain();
+        bufGain.connect(actx.destination);
       }
       if (actx.state === 'suspended') actx.resume().catch(() => {});
-    } catch { actx = null; gainNode = null; }
+    } catch { actx = null; gainNode = null; bufGain = null; }
   }
   function setVol(g) {
     if (gainNode) { gainNode.gain.value = g; video().volume = 1; } else video().volume = Math.min(1, g);
@@ -224,7 +227,7 @@ window.VideoTool = (() => {
       li.querySelector('.vt-auto').textContent = autoText(s);
       li.querySelector('.vt-vol-label').textContent = autoOn() ? '微調' : '音量';
     });
-    if (preview && preview.list[preview.i]) setVol(effGain(preview.list[preview.i]));
+    if (preview && preview.list[preview.i]) applyVol(preview.list[preview.i]);
   }
 
   // ---------- ① 素材 ----------
@@ -412,14 +415,14 @@ window.VideoTool = (() => {
     if (!s) return;
     s.gain = Number(e.target.value) / 100;
     li.querySelector('output').textContent = `${e.target.value}%`;
-    if (preview && preview.list[preview.i] === s) setVol(effGain(s));
+    if (preview && preview.list[preview.i] === s) applyVol(s);
   });
   $('vt-segs').addEventListener('change', (e) => {
     if (e.target.tagName !== 'SELECT') return;
     const s = segs.find((x) => String(x.id) === e.target.closest('.vt-seg').dataset.id);
     if (!s) return;
     s.speed = Number(e.target.value) || 1;
-    if (preview && preview.list[preview.i] === s) video().playbackRate = s.speed;
+    stopPreview();
     paintSegs();
   });
 
@@ -450,20 +453,95 @@ window.VideoTool = (() => {
       $('vt-dur').textContent = fmt(c.duration);
       paintClips();
     }
-    setVol(effGain(s));
+    stopBuf();
+    applyVol(s);
     v.preservesPitch = true;   // 預覽變速時聲音不變調
     v.playbackRate = s.speed || 1;
     seekTo(s.start);
-    const play = () => { if (preview === keep) v.play().catch(() => stopPreview()); };
+    let play = () => { if (preview === keep) v.play().catch(() => stopPreview()); };
+    if (useBuf(s)) {   // 先算好變速的聲音再開始播（播放時由 syncBuf 對齊）
+      const ready = play;
+      const job = previewBuffer(s).then((buf) => { if (preview === keep) { keep.buf = buf; keep.bufFor = s; } }).catch((e) => console.warn(e));
+      if (window.AppLoading) window.AppLoading.track(job);
+      play = () => job.then(ready);
+    }
     if (v.readyState >= 1) play(); else v.addEventListener('loadedmetadata', play, { once: true });
   }
   function stopPreview() {
     if (!preview) return;
     preview = null;
+    stopBuf();
     video().pause();
     video().playbackRate = 1;
     setVol(1);
     document.querySelectorAll('.vt-seg.playing').forEach((x) => x.classList.remove('playing'));
+  }
+
+  // 一段的聲音（片段內 from～to 秒）：統一成 48kHz 立體聲、套音量，變速時用 WSOLA 伸縮（不變調），長度＝原長÷速度
+  async function renderChunk(asink, s, from, to, gainVal) {
+    const sp = s.speed || 1;
+    const off = new OfflineAudioContext(2, Math.max(1, Math.round((to - from) * SR)), SR);
+    const gain = off.createGain();
+    gain.gain.value = gainVal;
+    gain.connect(off.destination);
+    if (asink) {
+      for await (const wb of asink.buffers(s.start + from, s.start + to)) {
+        const node = off.createBufferSource();
+        node.buffer = wb.buffer;
+        node.connect(gain);
+        const when = wb.timestamp - (s.start + from);
+        if (when >= 0) node.start(when); else node.start(0, -when);
+      }
+    }
+    const rendered = await off.startRendering();
+    return sp === 1 ? rendered : stretch(rendered, sp, Math.max(1, Math.round(((to - from) / sp) * SR)));
+  }
+
+  // 變速預覽的聲音：iPhone Safari 的影片聲音接到 Web Audio 後，速度不是 1× 就會沒聲音，
+  // 所以變速時影片本身靜音，改播事先算好的聲音（跟輸出一樣的處理），跟著影片的播放／暫停／跳轉同步
+  const bufCache = new Map();   // 片段設定 → 算好的聲音（最多留 4 段）
+  let bufSrc = null;
+  const useBuf = (s) => !!(actx && s && (s.speed || 1) !== 1 && clipOf(s) && clipOf(s).hasAudio);
+  async function previewBuffer(s) {
+    const key = `${s.clipId}|${s.start}|${s.end}|${s.speed}`;
+    if (bufCache.has(key)) return bufCache.get(key);
+    const c = clipOf(s);
+    const input = new MB.Input({ formats: MB.ALL_FORMATS, source: new MB.BlobSource(c.file) });
+    try {
+      const asink = new MB.AudioBufferSink(await input.getPrimaryAudioTrack());
+      const len = s.end - s.start;
+      const parts = [];
+      for (let from = 0; from < len - 1e-6; from += 30) parts.push(await renderChunk(asink, s, from, Math.min(len, from + 30), 1));
+      const total = parts.reduce((n, b) => n + b.length, 0);
+      const buf = new AudioBuffer({ numberOfChannels: 2, length: Math.max(1, total), sampleRate: SR });
+      let at = 0;
+      parts.forEach((b) => { for (let ch = 0; ch < 2; ch += 1) buf.getChannelData(ch).set(b.getChannelData(Math.min(ch, b.numberOfChannels - 1)), at); at += b.length; });
+      bufCache.set(key, buf);
+      if (bufCache.size > 4) bufCache.delete(bufCache.keys().next().value);
+      return buf;
+    } finally {
+      input.dispose();
+    }
+  }
+  function stopBuf() {
+    if (bufSrc) { try { bufSrc.stop(); } catch { /* 已停 */ } bufSrc.disconnect(); bufSrc = null; }
+  }
+  function syncBuf() {
+    stopBuf();
+    if (!preview) return;
+    const s = preview.list[preview.i];
+    const v = video();
+    if (!preview.buf || preview.bufFor !== s || v.paused) return;
+    const at = (v.currentTime - s.start) / s.speed;
+    if (at < 0 || at >= preview.buf.duration) return;
+    bufSrc = actx.createBufferSource();
+    bufSrc.buffer = preview.buf;
+    bufSrc.connect(bufGain);
+    bufSrc.start(0, at);
+  }
+  // 預覽時的音量：變速＝影片靜音、算好的聲音照音量播；原速＝影片聲音照音量
+  function applyVol(s) {
+    if (useBuf(s)) { setVol(0); if (bufGain) bufGain.gain.value = effGain(s); } else setVol(effGain(s));
   }
 
   // ---------- ④ 合併輸出 ----------
@@ -549,23 +627,7 @@ window.VideoTool = (() => {
             for (let from = 0; from < len - 1e-6; from += 30) {
               if (cancelled) throw new Error('cancel');
               const to = Math.min(len, from + 30);
-              const frames = Math.max(1, Math.round((to - from) * SR));
-              const off = new OfflineAudioContext(2, frames, SR);
-              const gain = off.createGain();
-              gain.gain.value = effGain(s);
-              gain.connect(off.destination);
-              if (asink) {
-                for await (const wb of asink.buffers(s.start + from, s.start + to)) {
-                  const node = off.createBufferSource();
-                  node.buffer = wb.buffer;
-                  node.connect(gain);
-                  const when = wb.timestamp - (s.start + from);
-                  if (when >= 0) node.start(when); else node.start(0, -when);
-                }
-              }
-              const rendered = await off.startRendering();
-              // 變速：成品長度＝原長÷速度，聲音用 WSOLA 伸縮（不變調）
-              await asrc.add(sp === 1 ? rendered : stretch(rendered, sp, Math.max(1, Math.round(((to - from) / sp) * SR))));
+              await asrc.add(await renderChunk(asink, s, from, to, effGain(s)));
             }
           }
         } finally {
@@ -640,6 +702,8 @@ window.VideoTool = (() => {
     v.addEventListener('play', () => { $('vt-play').textContent = '⏸'; });
     v.addEventListener('pause', () => { $('vt-play').textContent = '▶'; });
     v.addEventListener('ended', () => { if (preview) nextPreview(); });
+    v.addEventListener('playing', syncBuf);
+    ['pause', 'seeking', 'waiting'].forEach((ev) => v.addEventListener(ev, stopBuf));
     $('vt-play').addEventListener('click', () => {
       if (preview) { stopPreview(); return; }
       ensureAudio();
