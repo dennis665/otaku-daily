@@ -2,7 +2,7 @@
 🎞 AI 動畫分頁：自己用 AI 製作的原創動畫作品。
 
 新增作品：影片（H.264＋AAC、moov 在檔頭才能邊下載邊播，ffmpeg 加 -movflags +faststart）與封面圖
-放 static/video/works/，在 WORKS 加一筆（新的放最前面）。直式影片加 "portrait": True（9:16 框）。影片由網站的靜態檔提供（WhiteNoise 支援分段讀取，
+放 static/video/works/，在 WORKS 加一筆（新的放最前面）。直式影片加 "portrait": True（9:16 框）；有逐字歌詞 JSON 加 "lyrics"（影片下方卡拉 OK 歌詞，Ukiyo看板娘_晴音/MV/make_lyrics.py 產生）。影片由網站的靜態檔提供（WhiteNoise 支援分段讀取，
 iPhone 可以邊下載邊播），service worker 不會把整支影片存進手機。
 """
 
@@ -21,6 +21,7 @@ WORKS = [
         "made": "2026 年 12 月",
         "tags": ["原創", "MV", "直式", "720p"],
         "portrait": True,
+        "lyrics": "video/works/harune-mv-lyrics.json",
     },
     {
         "slug": "daizhuan-99",

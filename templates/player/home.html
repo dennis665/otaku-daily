@@ -248,6 +248,7 @@
         <source src="{% static w.video %}" type="video/mp4">
       </video>
     </div>
+    {% if w.lyrics %}<div class="wk-lyrics" data-src="{% static w.lyrics %}" aria-label="歌詞"><p class="wk-ly-hint">▶ 播放時歌詞會跟著唱到的字發光</p></div>{% endif %}
     <div class="wk-body">
       <h3>{{ w.title }} <small>{{ w.en }}</small></h3>
       <p class="wk-tagline">「{{ w.tagline }}」</p>

@@ -22,6 +22,73 @@
     }, true);
   });
 
+  // 🎤 卡拉 OK 歌詞：影片下方 .wk-lyrics（data-src＝逐字時間 JSON），播放時唱到的字發光
+  document.querySelectorAll('.wk-lyrics').forEach((box) => {
+    const v = box.closest('.wk-card')?.querySelector('.wk-video');
+    if (!v) return;
+    let lines = null, inner = null, raf = 0, curLine = -1, curWord = null;
+    const load = () => {
+      if (lines) return Promise.resolve();
+      return fetch(box.dataset.src, { loading: false }).then((r) => r.json()).then((d) => {
+        lines = d.lines;
+        inner = document.createElement('div');
+        inner.className = 'wk-ly-in';
+        lines.forEach((ln) => {
+          const p = document.createElement('p');
+          p.className = 'wk-ly-line';
+          ln.els = [];
+          ln.w.forEach(([t, at]) => {
+            if (at === null) { p.append(' '); return; }
+            const i = document.createElement('i');
+            i.textContent = t;
+            p.append(i);
+            ln.els.push([i, at]);
+          });
+          ln.p = p;
+          inner.append(p);
+        });
+        box.replaceChildren(inner);
+      }).catch(() => {});
+    };
+    const render = () => {
+      if (!lines) return;
+      const t = v.currentTime;
+      let li = -1;
+      for (let k = 0; k < lines.length; k++) { if (lines[k].s - 0.4 <= t) li = k; else break; }
+      if (li !== curLine) {
+        if (curLine >= 0) lines[curLine].p.classList.remove('cur');
+        curLine = li;
+        const show = Math.max(li, 0);
+        if (li >= 0) lines[li].p.classList.add('cur');
+        const p = lines[show].p;
+        inner.style.transform = `translateY(${box.clientHeight / 2 - p.offsetTop - p.offsetHeight / 2}px)`;
+      }
+      let now = null;
+      lines.forEach((ln, k) => {
+        ln.els.forEach(([el, at]) => {
+          const on = k < li || (k === li && at <= t);
+          el.classList.toggle('on', on);
+          if (k === li && at <= t) now = el;
+        });
+      });
+      if (li >= 0 && t > lines[li].e) now = null;
+      if (now !== curWord) {
+        if (curWord) curWord.classList.remove('now');
+        if (now) now.classList.add('now');
+        curWord = now;
+      }
+    };
+    const loop = () => { render(); raf = v.paused ? 0 : requestAnimationFrame(loop); };
+    v.addEventListener('play', () => { load().then(() => { if (!raf) loop(); }); });
+    v.addEventListener('seeked', () => load().then(render));
+    v.addEventListener('pause', render);
+    v.addEventListener('timeupdate', () => { if (lines) render(); });   // 背景分頁沒有 requestAnimationFrame 時的備援
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); load().then(render); } });
+      io.observe(box);
+    }
+  });
+
   // 切換分頁：離開 AI 動畫就暫停
   document.querySelectorAll('.tab:not(.tab-add)').forEach((tab) => tab.addEventListener('click', () => {
     if (tab.dataset.tab !== 'works') vids.forEach((v) => v.pause());
