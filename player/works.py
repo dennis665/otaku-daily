@@ -2,11 +2,26 @@
 🎞 AI 動畫分頁：自己用 AI 製作的原創動畫作品。
 
 新增作品：影片（H.264＋AAC、moov 在檔頭才能邊下載邊播，ffmpeg 加 -movflags +faststart）與封面圖
-放 static/video/works/，在 WORKS 加一筆（新的放最前面）。影片由網站的靜態檔提供（WhiteNoise 支援分段讀取，
+放 static/video/works/，在 WORKS 加一筆（新的放最前面）。直式影片加 "portrait": True（9:16 框）。影片由網站的靜態檔提供（WhiteNoise 支援分段讀取，
 iPhone 可以邊下載邊播），service worker 不會把整支影片存進手機。
 """
 
 WORKS = [
+    {
+        "slug": "harune-mv",
+        "title": "口袋裡的晴天",
+        "en": "Pocket Full of Sunshine — 晴音 MV",
+        "tagline": "晴天色的 Ukiyo，一起出發吧！",
+        "genre": "看板娘晴音・原創歌曲 MV",
+        "desc": "Ukiyo 看板娘晴音的第一支 MV。從清晨的房間出發，飛過九份老街、台北101、阿里山雲海，"
+                "穿過仙境花園、日月潭與十分天燈，最後在 101 跨年煙火前唱完整首歌。歌曲、畫面全部用 AI 製作。",
+        "video": "video/works/harune-mv.mp4",
+        "poster": "video/works/harune-mv.jpg",
+        "duration": "2:57",
+        "made": "2026 年 12 月",
+        "tags": ["原創", "MV", "直式", "720p"],
+        "portrait": True,
+    },
     {
         "slug": "daizhuan-99",
         "title": "待轉區的 99 秒",

@@ -243,7 +243,7 @@
   <h3 class="wk-sec">🎞️ AI 動畫</h3>
   {% for w in works %}
   <article class="wk-card">
-    <div class="wk-player">
+    <div class="wk-player{% if w.portrait %} wk-tall{% endif %}">
       <video class="wk-video" controls playsinline preload="none" poster="{% static w.poster %}" data-slug="{{ w.slug }}">
         <source src="{% static w.video %}" type="video/mp4">
       </video>

@@ -648,6 +648,7 @@ body.offline-mode #guide-open, body.offline-mode .guide-hint { display: none !im
 .wk-hero p { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.6; }
 .wk-card { background: var(--bg2); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin-bottom: 18px; }
 .wk-player { background: #000; aspect-ratio: 16 / 9; }
+.wk-player.wk-tall { aspect-ratio: 9 / 16; width: min(100%, calc(78vh * 9 / 16)); margin: 0 auto; }
 .wk-video { display: block; width: 100%; height: 100%; background: #000; object-fit: contain; }
 .wk-body { padding: 14px 16px 16px; }
 .wk-body h3 { margin: 0 0 6px; font-size: 1.15rem; line-height: 1.35; }
