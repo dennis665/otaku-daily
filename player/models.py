@@ -6,9 +6,10 @@ HIDEABLE_TABS = ("video", "works", "events", "plan", "drama", "gacha", "wheel", 
 
 
 class UserPrefs(models.Model):
-    """個人設定：目前只有「隱藏哪些分頁」"""
+    """個人設定：隱藏哪些分頁、是否看過介紹片"""
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="prefs")
     hidden_tabs = models.JSONField("隱藏的分頁", default=list, blank=True)
+    intro_seen = models.BooleanField("看過介紹片", default=False)   # 新帳號第一次進首頁會自動播介紹片，看完或略過就記下來
 
     def __str__(self):
         return f"{self.user} 的設定"

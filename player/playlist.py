@@ -27,9 +27,16 @@ CACHE_SECONDS = 600
 
 _cache = {"data": None, "timestamp": 0.0}
 
+# 🎶 全站背景音樂：影音庫裡的一首歌（也會出現在音樂清單），進入 App 就循環播放（static/js/bgm.js）
+BGM_SONG = "Ukiyo - 窗邊的早晨"
+
 
 def _raw_url(filename):
     return RAW_BASE + urllib.parse.quote(filename)
+
+
+def bgm_url():
+    return _raw_url(BGM_SONG + ".m4a")
 
 
 def fetch_file_names():

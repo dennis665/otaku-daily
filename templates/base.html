@@ -28,7 +28,7 @@
   <link rel="preload" as="image" href="{% static 'img/loading-frieren.webp' %}">
   {% block head %}{% endblock %}
 </head>
-<body class="{% block body_class %}{% endblock %}{% if app_env == 'staging' %} is-staging{% endif %}">
+<body class="{% block body_class %}{% endblock %}{% if app_env == 'staging' %} is-staging{% endif %}"{% if bgm_url %} data-bgm="{{ bgm_url }}"{% endif %}>
   {# 頁面載入遮罩：一開始就顯示，頁面載入完才移除；切換頁面、送出表單時再顯示並鎖住操作 #}
   <div id="page-loader" class="page-loader is-active" role="status" aria-live="polite">
     <div class="loader-card">
@@ -56,6 +56,7 @@
   <script src="{% static 'js/updater.js' %}"></script>
   <script src="{% static 'js/backclose.js' %}"></script>
   <script src="{% static 'js/scrollhint.js' %}"></script>
+  {% if bgm_url %}<script src="{% static 'js/bgm.js' %}"></script>{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

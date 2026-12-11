@@ -6,6 +6,7 @@
   const audio = document.getElementById('audio');
   if (!audio) return;
   const $ = (id) => document.getElementById(id);
+  const bgmOn = () => !!(window.UkiyoBgm && window.UkiyoBgm.playing());   // 背景音樂在放也用視窗開，才不會斷掉
 
   // 要用視窗打開的頁面（其他連結照舊換頁）
   const PATHS = ['/chat/', '/ai/calendar2027/', '/ai/city/', '/guide/', '/accounts/profile/', '/notify/reminders/', '/plan/i/'];
@@ -68,7 +69,7 @@
   // 音樂播放中點站內連結：改用視窗開。在捕捉階段先處理，loader.js 看到 defaultPrevented 就不換頁；
   // 不擋住事件往下傳，帳號選單照樣會收起來
   window.addEventListener('click', (e) => {
-    if (audio.paused) return;
+    if (audio.paused && !bgmOn()) return;
     const a = e.target.closest && e.target.closest('a[href]');
     if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     if ((a.target && a.target !== '_self') || a.hasAttribute('download')) return;
@@ -81,7 +82,7 @@
   window.UkiyoSub = {
     open, close, home,
     isOpen: () => !layer.hidden,
-    wants: (url) => !audio.paused && wants(new URL(url, location.href)),
+    wants: (url) => (!audio.paused || bgmOn()) && wants(new URL(url, location.href)),
   };
 
   // ---------- ♪ 迷你播放器 ----------

@@ -267,3 +267,36 @@ class SongRequestTests(TestCase):
             self.assertEqual([(x["title"], x["skipped"]) for x in items], [("不想處理的動畫", True)])
             self.assertFalse(body({"work_id": w.id, "undo": True}).json()["skipped"])
             self.assertFalse(self.client.get("/api/song-requests/missing/").json()["items"][0]["skipped"])
+
+
+class IntroAndBgmTests(TestCase):
+    """🎬 新帳號第一次進首頁自動播介紹片；🎶 登入後每頁都有背景音樂"""
+    def test_new_account_sees_intro_once(self):
+        from datetime import datetime, timezone as tz
+        old = User.objects.create_user("old", password="pw-123456")
+        User.objects.filter(pk=old.pk).update(date_joined=datetime(2026, 1, 1, tzinfo=tz.utc))
+        self.client.force_login(old)
+        self.assertNotIn('id="intro"', self.client.get("/").content.decode())   # 舊帳號不打擾
+
+        new = User.objects.create_user("new", password="pw-123456")
+        self.client.force_login(new)
+        html = self.client.get("/").content.decode()
+        self.assertIn('id="intro"', html)
+        self.assertIn("/guide/media/v-intro.mp4?v=", html)
+        self.assertEqual(self.client.post("/api/intro-seen/").status_code, 200)
+        self.assertNotIn('id="intro"', self.client.get("/").content.decode())
+        # 記看過的同時不能把「新帳號預設只開音樂」弄掉
+        from .models import HIDEABLE_TABS
+        self.assertEqual(UserPrefs.hidden_for(new), list(HIDEABLE_TABS))
+
+    def test_bgm_only_when_logged_in(self):
+        from .playlist import BGM_SONG, bgm_url
+        self.assertTrue(bgm_url().endswith(".m4a"))
+        self.assertNotIn("data-bgm=", self.client.get("/accounts/login/").content.decode())
+        self.client.force_login(User.objects.create_user("c", password="pw-123456"))
+        html = self.client.get("/guide/").content.decode()
+        self.assertIn("data-bgm=", html)
+        self.assertRegex(html, r"js/bgm(\.[0-9a-f]+)?\.js")
+        self.assertIn('id="u-bgm"', self.client.get("/").content.decode())
+        from .playlist import load_snapshot
+        self.assertIn(BGM_SONG + ".m4a", load_snapshot())   # 也在音樂清單裡

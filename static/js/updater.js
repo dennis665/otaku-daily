@@ -17,7 +17,7 @@
   // 正在播放影音、有輸入到一半的文字（搜尋框除外；聊天室的輸入框不在 form 裡也要算）、
   // 正在抽卡演出或正在傳檔案 → 不要自動重新整理
   function busy() {
-    const playing = [...document.querySelectorAll('audio, video')].some((m) => !m.paused && !m.ended);
+    const playing = [...document.querySelectorAll('audio, video')].some((m) => !m.paused && !m.ended && m.dataset.bgm === undefined);   // 背景音樂（bgm.js）不算
     const typing = [...document.querySelectorAll(
       'input:not([type=hidden]):not([type=search]):not([type=checkbox]):not([type=radio]):not([type=range]):not([readonly]), textarea')]
       // offsetParent：只算畫面上看得到的欄位（關掉的視窗、沒切到的分頁裡留著舊值的不算，否則永遠不會自動更新）

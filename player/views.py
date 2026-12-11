@@ -3,6 +3,7 @@ import json
 import re
 import threading
 from collections import OrderedDict
+from datetime import datetime, timezone as dt_timezone
 from pathlib import Path
 
 from django.conf import settings
@@ -39,7 +40,30 @@ def home(request):
         "song_owner": is_song_owner(request.user),
         "works": WORKS,
         "avatar": avatar_url(request.user),   # 帳號按鈕旁的大頭貼（gacha/avatar.py）
+        "show_intro": _needs_intro(request.user),
+        "guide_v": GUIDE_VERSION,
     })
+
+
+# ---------- 🎬 介紹片：新帳號第一次進首頁自動播（卡面庫 guide/v-intro.mp4，功能介紹頁也能重看） ----------
+INTRO_SINCE = datetime(2026, 12, 11, tzinfo=dt_timezone.utc)   # 這天以後註冊的帳號才自動播（舊帳號不打擾）
+
+
+def _needs_intro(user):
+    if not user.date_joined or user.date_joined < INTRO_SINCE:
+        return False
+    return not UserPrefs.objects.filter(user=user, intro_seen=True).exists()
+
+
+@login_required
+@require_POST
+def intro_seen(request):
+    """介紹片看完或按略過：記下來，之後不再自動播"""
+    p, _ = UserPrefs.objects.get_or_create(user=request.user, defaults={"hidden_tabs": list(HIDEABLE_TABS)})
+    if not p.intro_seen:
+        p.intro_seen = True
+        p.save(update_fields=["intro_seen"])
+    return _ok()
 
 
 class _MediaCache:
@@ -83,7 +107,7 @@ def _read_media(path):
 
 
 # ---------- 📖 功能介紹（第一次使用的人看）：截圖與影片放在不公開的卡面庫 guide/，登入才看得到 ----------
-GUIDE_VERSION = 6   # 介紹頁的截圖或影片重新錄製時加 1，讓手機重新下載
+GUIDE_VERSION = 7   # 介紹頁的截圖或影片重新錄製時加 1，讓手機重新下載
 _GUIDE_FILE = re.compile(r"^[a-z0-9-]+\.(webp|mp4)$")
 
 

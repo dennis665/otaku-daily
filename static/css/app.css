@@ -767,3 +767,12 @@ body.sheet-open:not(.sub-open) .mini, body:has(#g-stage:not([hidden])) .mini, bo
 .mini-btns { display: flex; justify-content: space-between; gap: 4px; }
 .mini-btns button { flex: 1; height: 36px; border: 0; border-radius: 10px; background: rgba(255,255,255,.08); color: #fff; font-size: 17px; }
 .mini-btns .mini-play { background: linear-gradient(135deg, #ff7eb3, #7a5cff); }
+
+/* 🎬 介紹片（新帳號第一次進首頁自動播，home.html） */
+.intro-layer { position: fixed; inset: 0; z-index: 900; background: rgba(8, 6, 20, .92); display: grid; place-items: center; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+.intro-box { position: relative; width: min(100%, 420px, calc((100dvh - 120px) * 9 / 16)); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.intro-box video { width: 100%; aspect-ratio: 9 / 16; border-radius: 18px; background: #0d0b1f; border: 2px solid rgba(255, 126, 182, .6); box-shadow: 0 10px 40px rgba(0, 0, 0, .5); display: block; }
+.intro-play { position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%); padding: 14px 26px; border: 0; border-radius: 99px; font-size: 1.1rem; font-weight: 700; color: #fff; background: linear-gradient(135deg, #ff6fae, #8a7bff); box-shadow: 0 6px 24px rgba(255, 111, 174, .5); }
+.intro-play[hidden] { display: none; }
+.intro-acts { display: flex; gap: 10px; }
+.intro-note { margin: 0; font-size: .78rem; color: var(--muted); text-align: center; }

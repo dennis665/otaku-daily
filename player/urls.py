@@ -18,6 +18,7 @@ urlpatterns = [
     path("api/song-requests/missing/skip/", views.song_request_skip, name="song_request_skip"),
     path("api/song-requests/<int:pk>/delete/", views.song_request_delete, name="song_request_delete"),
     path("api/prefs/", views.prefs, name="prefs"),
+    path("api/intro-seen/", views.intro_seen, name="intro_seen"),
     path("api/playlists/", views.playlists, name="playlists"),
     path("api/playlists/<int:pk>/", views.playlist_update, name="playlist_update"),
     path("api/playlists/<int:pk>/delete/", views.playlist_delete, name="playlist_delete"),
