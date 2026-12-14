@@ -308,6 +308,17 @@ def events_api(request):
                         json_dumps_params={"ensure_ascii": False})
 
 
+@login_required
+def movies_api(request):
+    """🎬 動畫電影場次（秀泰公開資料，每天 06:00、週一～週四 21:30 後各重讀一次，見 player/movies.py）"""
+    from .movies import get_movies
+    data, fresh = get_movies()
+    if not data:
+        return JsonResponse({"error": "場次資料暫時讀不到，請稍後再試"}, status=503, json_dumps_params={"ensure_ascii": False})
+    body = {k: v for k, v in data.items() if not k.startswith("_")}
+    return JsonResponse(body | {"fresh": fresh}, json_dumps_params={"ensure_ascii": False})
+
+
 @never_cache
 def version(request):
     """目前部署的版本，App 切回前景時用來檢查有沒有新版本"""

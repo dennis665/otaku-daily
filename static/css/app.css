@@ -870,3 +870,36 @@ body.sheet-open:not(.sub-open) .mini, body:has(#g-stage:not([hidden])) .mini, bo
 .mp-full-close { display: none; }   /* 給返回鍵用（backclose.js 會按它），畫面上用右上的 ✕ */
 body.mp-full-open { overflow: hidden; }
 body.mp-full-open .mini { display: none; }
+/* 🎪 活動／🎬 動畫電影場次 切換 */
+.mp-mode { display: flex; gap: 6px; margin: 0 0 8px; padding: 4px; border-radius: 14px; background: var(--bg2); border: 1px solid var(--line); }
+.mp-mode-btn { flex: 1; border: 0; border-radius: 10px; padding: 8px 6px; background: none; color: var(--muted); font: inherit; font-weight: 700; font-size: .88rem; cursor: pointer; }
+.mp-mode-btn.active { background: var(--grad); color: #fff; }
+#mp-days .chip.none { opacity: .45; }
+/* 影城大頭針：秀泰＝橘、威秀（只有位置）＝灰；右上數字＝這天的動畫電影數（選了片＝場次數） */
+.mv-pin { background: none; border: 0; }
+.mv-pin .mv-pin-in { position: absolute; inset: 0; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #ff9b3d; border: 3px solid #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, .4); display: grid; place-items: center; }
+.mv-pin .mv-pin-in i { transform: rotate(45deg); font-style: normal; font-size: 17px; }
+.mv-pin.vs .mv-pin-in { background: #8d8aa8; }
+.mv-pin.dim { opacity: .45; }
+.mv-pin em { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 2px; font-style: normal; font-size: 10px; font-weight: 700; color: #fff; background: rgba(20, 18, 43, .82); padding: 0 6px; border-radius: 99px; white-space: nowrap; }
+.mv-pin b { position: absolute; right: -8px; top: -8px; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 99px; background: #ff4f8b; color: #fff; font-size: 11px; line-height: 20px; text-align: center; border: 2px solid #fff; }
+.mv-pop .mv-th-head { display: grid; gap: 2px; }
+.mv-day { font-size: .78rem; color: var(--cyan); font-weight: 700; margin: 0; }
+.mv-rows { display: grid; gap: 4px; margin-top: 4px; }
+.mv-row { display: grid; gap: 3px; }
+.mv-fmt { font-size: .74rem; color: var(--muted); font-weight: 700; }
+.mv-fmt.hi { color: #ffb36b; }
+.mv-times { display: flex; flex-wrap: wrap; gap: 4px; }
+.mv-times b { font-weight: 700; font-size: .82rem; padding: 2px 7px; border-radius: 8px; background: rgba(255, 255, 255, .08); border: 1px solid var(--line); }
+.mv-ev { margin-left: 6px; font-size: .7rem; font-weight: 700; color: #ffd76b; white-space: nowrap; }
+.mv-item { display: grid; gap: 4px; }
+.mv-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.mv-chips i { font-style: normal; font-size: .7rem; padding: 1px 7px; border-radius: 99px; background: rgba(255, 255, 255, .08); color: var(--muted); }
+.mv-chips i.hi { background: rgba(255, 155, 61, .2); color: #ffb36b; }
+.mv-detail { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 6px; margin-bottom: 10px; }
+.mv-detail-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.mv-detail .mv-name { font-size: 1.02rem; }
+.mv-sub { margin: 0; font-size: .78rem; color: var(--muted); }
+.mv-th { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: grid; gap: 8px; margin-bottom: 8px; }
+.mv-th-name { text-align: left; border: 0; background: none; color: var(--text); font: inherit; font-weight: 800; padding: 0; cursor: pointer; }
+.mv-th-day { display: grid; gap: 3px; padding-top: 6px; border-top: 1px dashed var(--line); }

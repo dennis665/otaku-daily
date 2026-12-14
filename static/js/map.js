@@ -49,6 +49,11 @@
   let when = 'all';
   let me = null;           // { lat, lng, acc }
   let query = '';          // 🔍 搜尋文字（小寫、去頭尾空白）
+  let mode = 'events';     // 'events'＝活動、'movies'＝🎬 動畫電影場次
+  let movies = null;       // /api/movies/ 的資料
+  let moviesLoading = null;
+  let day = '';            // 電影模式選的日期 YYYY-MM-DD
+  let film = '';           // 電影模式選的片（film.key），空＝全部
   const markers = new Map();   // 座標 key → L.marker
 
   const keyOf = (e) => `${e.lat},${e.lng}`;
@@ -229,6 +234,7 @@
 
   function drawMarkers(fit) {
     if (!map) return;
+    if (mode === 'movies') { drawTheaters(fit); return; }
     const gs = groups(filtered());
     if (fit) fitAll(gs);   // fitBounds 會動畫縮放，縮放結束（zoomend）再依新的層級重畫一次
     // 重畫前記下開著視窗的大頭針（例如剛從搜尋或清單打開、前一次縮放動畫才結束又重畫），畫好再打開
@@ -241,7 +247,7 @@
     if (detail) {
       gs.forEach((g) => {
         const m = window.L.marker([g.lat, g.lng], { icon: pinIcon(g.items), title: g.items.map((e) => e.name).join('、') });
-        m.bindPopup(() => popup(g), { maxWidth: 280, maxHeight: 300, autoPanPadding: [16, 16] });
+        m.bindPopup(() => popup(g), { maxWidth: 280, maxHeight: 300, autoPanPadding: [16, 16], autoPanPaddingTopLeft: [16, 60] });
         m.addTo(layer);
         markers.set(`${g.lat},${g.lng}`, m);
       });
@@ -253,12 +259,12 @@
       if (c.venues.length === 1 && c.items.length === 1) {
         const g = c.venues[0];
         const m = window.L.marker([g.lat, g.lng], { icon: pinIcon(g.items), title: g.items[0].name });
-        m.bindPopup(() => popup(g), { maxWidth: 280, maxHeight: 300, autoPanPadding: [16, 16] });
+        m.bindPopup(() => popup(g), { maxWidth: 280, maxHeight: 300, autoPanPadding: [16, 16], autoPanPaddingTopLeft: [16, 60] });
         m.addTo(layer);
         return;
       }
       const m = window.L.marker([c.lat, c.lng], { icon: clusterIcon(c), title: `${c.name}：${c.items.length} 筆活動` });
-      m.bindPopup(() => clusterPopup(c), { maxWidth: 240, autoPanPadding: [16, 16] });
+      m.bindPopup(() => clusterPopup(c), { maxWidth: 240, autoPanPadding: [16, 16], autoPanPaddingTopLeft: [16, 60] });
       m.addTo(layer);
     });
   }
@@ -273,6 +279,7 @@
 
   // ---------- 地圖下方的清單 ----------
   function drawList() {
+    if (mode === 'movies') { drawMovieList(); return; }
     const U = window.UkiyoEvents;
     const shown = filtered();
     const withPos = shown.filter(hasCoord);
@@ -372,11 +379,13 @@
         }).addTo(map);
         layer = L.layerGroup().addTo(map);
         // 縮放層級改變時重畫：縮小＝區域圓圈、放大＝各地點大頭針
-        map.on('zoomend', () => drawMarkers(false));
+        map.on('zoomend', () => { if (mode === 'events') drawMarkers(false); });
         const hint = el('p', 'mp-hint', '🔍 放大地圖或點圓圈，才會顯示各地點');
         box.parentElement.append(hint);
-        render(true);
-        U.onChange((list2) => { events = list2; render(false); });
+        let saved = 'events';
+        try { saved = localStorage.getItem(MODE_KEY) || 'events'; } catch { /* 無痕模式 */ }
+        if (saved === 'movies') setMode('movies'); else render(true);
+        U.onChange((list2) => { events = list2; if (mode === 'events') render(false); });
         if (!events.some(hasCoord)) say('活動還沒有座標資料，之後試算表補上就會出現。');
         // 已經允許過定位：打開地圖就直接顯示位置（不會跳出詢問）
         if (navigator.permissions && navigator.permissions.query) {
@@ -396,6 +405,264 @@
   }
   tab.addEventListener('click', onShow);
   if (tab.classList.contains('active')) onShow();
+
+  // ---------- 🎬 動畫電影場次（player/movies.py：秀泰公開資料；威秀只標位置＋連官網） ----------
+  const daysBox = $('mp-days');
+  const whenBox = $('mp-when');
+  const WEEK = '日一二三四五六';
+  const pad = (n) => String(n).padStart(2, '0');
+  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const dayLabel = (k) => {
+    const d = new Date(`${k}T00:00`);
+    const diff = Math.round((d - new Date(`${ymd(new Date())}T00:00`)) / 86400000);
+    const name = ['今天', '明天', '後天'][diff];
+    return `${name ? `${name} ` : ''}${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）`;
+  };
+  // 已經開演 10 分鐘以上的場次不顯示（資料一天只讀一兩次）
+  const upcoming = (ss) => { const cut = Date.now() - 600000; return ss.filter((x) => new Date(x.at).getTime() >= cut); };
+  const theaterOf = (id) => movies.theaters.find((t) => t.id === id);
+  const filmMatches = (f, q) => q.split(/\s+/).every((w) => norm([f.name, f.alt, f.event].join(' ')).includes(w));
+  const shownFilms = () => movies.films.filter((f) => (!film || f.key === film) && (!query || film || filmMatches(f, query)));
+
+  // 同一個版本（一般／IMAX／4DX…＋語言＋特別場）的場次合成一行：「4DX・日語　14:30 16:50」
+  function formatRows(ss) {
+    const rows = new Map();
+    ss.forEach((x) => {
+      const k = [x.fmt, x.lang, x.tag].filter(Boolean).join('・');
+      if (!rows.has(k)) rows.set(k, []);
+      rows.get(k).push(x.at.slice(11));
+    });
+    const box = el('div', 'mv-rows');
+    [...rows.entries()].sort((a, b) => (a[0].startsWith('一般') ? 0 : 1) - (b[0].startsWith('一般') ? 0 : 1) || a[0].localeCompare(b[0])).forEach(([k, times]) => {
+      const row = el('div', 'mv-row');
+      row.append(el('span', `mv-fmt${k.startsWith('一般') ? '' : ' hi'}`, k));
+      const ts = el('span', 'mv-times');
+      times.forEach((t) => ts.append(el('b', null, t)));
+      row.append(ts);
+      box.append(row);
+    });
+    return box;
+  }
+
+  function filmTitle(f, cls = 'mv-name') {
+    const t = el('strong', cls, f.name);
+    if (f.event) t.append(el('span', 'mv-ev', '⭐ 活動表'));
+    return t;
+  }
+
+  function theaterIcon(t, n) {
+    const vs = !t.hasTimes;
+    const html = `<span class="mv-pin-in"><i>🎬</i></span><em>${vs ? '威秀' : '秀泰'}</em>${n ? `<b>${n}</b>` : ''}`;
+    return window.L.divIcon({ className: `mv-pin${vs ? ' vs' : ''}${film && !n ? ' dim' : ''}`, html, iconSize: [38, 38], iconAnchor: [19, 38], popupAnchor: [0, -34] });
+  }
+
+  function theaterPopup(t) {
+    const wrap = el('div', 'mp-pop mv-pop');
+    const head = el('div', 'mv-th-head');
+    head.append(el('strong', 'mp-pop-name', t.name));
+    if (me) head.append(el('span', 'mp-pop-dist', `📍 約 ${distText(distance(me, t))}`));
+    wrap.append(head);
+    if (!t.hasTimes) {
+      wrap.append(el('p', 'mp-pop-line', '威秀官網不開放程式讀取場次，請到官網的場次查詢選這家影城。'));
+      const acts = el('div', 'mp-pop-acts');
+      acts.append(extLink('act', '🎟️ 威秀場次查詢', t.url), extLink('act', '🧭 導航', `https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}`));
+      wrap.append(acts);
+      return wrap;
+    }
+    wrap.append(el('p', 'mv-day', `📅 ${dayLabel(day)}`));
+    let any = false;
+    shownFilms().forEach((f) => {
+      const ss = upcoming(f.sessions).filter((x) => x.th === t.id && x.at.startsWith(day));
+      if (!ss.length) return;
+      any = true;
+      const it = el('div', 'mp-pop-item');
+      it.append(filmTitle(f, 'mp-pop-name'), formatRows(ss));
+      wrap.append(it);
+    });
+    if (!any) wrap.append(el('p', 'mp-pop-line', film ? '這天這家沒有這部片的場次，換個日期看看。' : '這天沒有動畫電影場次。'));
+    const acts = el('div', 'mp-pop-acts');
+    acts.append(extLink('act', '🎟️ 秀泰訂票', film ? movies.films.find((f) => f.key === film).url : t.url), extLink('act', '🧭 導航', `https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}`));
+    wrap.append(acts);
+    return wrap;
+  }
+
+  function drawTheaters(fit) {
+    layer.clearLayers();
+    markers.clear();
+    panel.classList.remove('mp-zoomed-out');
+    if (!movies) return;
+    const pts = [];
+    const fs = shownFilms();
+    movies.theaters.forEach((t) => {
+      // 數字：選了片＝這家這天的場次數；沒選＝這天有幾部動畫電影
+      let n = 0;
+      if (t.hasTimes) {
+        if (film) n = upcoming(fs[0] ? fs[0].sessions : []).filter((x) => x.th === t.id && x.at.startsWith(day)).length;
+        else n = fs.filter((f) => upcoming(f.sessions).some((x) => x.th === t.id && x.at.startsWith(day))).length;
+      }
+      const m = window.L.marker([t.lat, t.lng], { icon: theaterIcon(t, n), title: t.name, zIndexOffset: t.hasTimes ? 100 : 0 });
+      m.bindPopup(() => theaterPopup(t), { maxWidth: 290, maxHeight: 340, autoPanPadding: [16, 16], autoPanPaddingTopLeft: [16, 60] });
+      m.addTo(layer);
+      markers.set(t.id, m);
+      if (!film || n || (fs[0] && fs[0].sessions.some((x) => x.th === t.id))) pts.push([t.lat, t.lng]);
+    });
+    if (fit && pts.length) {
+      if (me && !film) pts.push([me.lat, me.lng]);
+      map.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
+    }
+  }
+
+  function drawDays() {
+    daysBox.innerHTML = '';
+    const keys = [];
+    for (let i = 0; i < (movies ? movies.days : 7); i += 1) { const d = new Date(); d.setDate(d.getDate() + i); keys.push(ymd(d)); }
+    if (!keys.includes(day)) [day] = keys;
+    keys.forEach((k) => {
+      const has = movies && movies.films.some((f) => upcoming(f.sessions).some((x) => x.at.startsWith(k)));
+      const b = el('button', `chip${k === day ? ' active' : ''}${has ? '' : ' none'}`, dayLabel(k));
+      b.type = 'button';
+      b.addEventListener('click', () => { day = k; drawDays(); drawTheaters(false); map.closePopup(); });
+      daysBox.append(b);
+    });
+  }
+
+  function selectFilm(key) {
+    film = key;
+    if (key) { qInput.value = ''; query = ''; qClear.hidden = true; sugg.hidden = true; }
+    // 選了片：日期跳到這部片最近有場次的那天
+    const f = key && movies.films.find((x) => x.key === key);
+    const first = f && upcoming(f.sessions)[0];
+    if (first && !upcoming(f.sessions).some((x) => x.at.startsWith(day))) day = first.at.slice(0, 10);
+    drawDays();
+    map.closePopup();
+    drawTheaters(true);
+    drawMovieList();
+  }
+
+  function drawFilmSugg() {
+    const hits = movies ? movies.films.filter((f) => filmMatches(f, query)) : [];
+    if (!hits.length) sugg.append(el('p', 'mp-sugg-empty', movies ? '找不到符合的動畫電影' : '場次資料還在讀取'));
+    hits.slice(0, 6).forEach((f) => {
+      const b = el('button', 'mp-sugg-item');
+      b.type = 'button';
+      const n = new Set(upcoming(f.sessions).map((x) => x.th)).size;
+      b.append(el('span', 'mp-sugg-name', `🎬 ${f.name}`), el('span', 'mp-sugg-sub', `${n} 家影城・${upcoming(f.sessions).length} 場${f.event ? '・⭐ 活動表' : ''}`));
+      b.addEventListener('pointerdown', (ev) => ev.preventDefault());
+      b.addEventListener('click', () => { qInput.blur(); selectFilm(f.key); });
+      sugg.append(b);
+    });
+    sugg.hidden = false;
+  }
+
+  // 地圖下方：沒選片＝片單；選了片＝各影城、各日期、各版本的場次
+  function drawMovieList() {
+    listBox.innerHTML = '';
+    if (!movies) { listBox.append(el('p', 'empty', moviesLoading ? '讀取場次中…' : '場次資料暫時讀不到，請稍後再試')); return; }
+    const st = movies.theaters.filter((t) => t.hasTimes).length;
+    const vs = movies.theaters.length - st;
+    if (film) {
+      const f = movies.films.find((x) => x.key === film);
+      if (!f) { film = ''; drawMovieList(); return; }
+      const card = el('div', 'mv-detail');
+      const top = el('div', 'mv-detail-top');
+      top.append(filmTitle(f));
+      const back = el('button', 'chip', '✕ 看全部電影');
+      back.type = 'button';
+      back.addEventListener('click', () => selectFilm(''));
+      top.append(back);
+      card.append(top);
+      const meta = [f.alt, f.minutes ? `${f.minutes} 分鐘` : ''].filter(Boolean).join('・');
+      if (meta) card.append(el('p', 'mv-sub', meta));
+      const acts = el('div', 'mp-pop-acts');
+      acts.append(extLink('act', '🎟️ 秀泰訂票', f.url));
+      card.append(acts);
+      listBox.append(card);
+      const ths = movies.theaters.filter((t) => t.hasTimes && upcoming(f.sessions).some((x) => x.th === t.id));
+      if (me) ths.sort((a, b) => distance(me, a) - distance(me, b));
+      if (!ths.length) listBox.append(el('p', 'empty', '接下來幾天沒有這部片的場次'));
+      ths.forEach((t) => {
+        const box = el('div', 'mv-th');
+        const h = el('button', 'mv-th-name', `🎬 ${t.name}${me ? `・約 ${distText(distance(me, t))}` : ''}`);
+        h.type = 'button';
+        h.addEventListener('click', () => {
+          if (full.hidden) box.ownerDocument.getElementById('mp-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          map.setView([t.lat, t.lng], Math.max(map.getZoom(), 14), { animate: false });
+          markers.get(t.id).openPopup();
+        });
+        box.append(h);
+        const byDay = new Map();
+        upcoming(f.sessions).filter((x) => x.th === t.id).forEach((x) => {
+          const k = x.at.slice(0, 10);
+          if (!byDay.has(k)) byDay.set(k, []);
+          byDay.get(k).push(x);
+        });
+        byDay.forEach((ss, k) => {
+          const d = el('div', 'mv-th-day');
+          d.append(el('span', 'mv-day', dayLabel(k)), formatRows(ss));
+          box.append(d);
+        });
+        listBox.append(box);
+      });
+      listBox.append(el('p', 'mp-note', `另有 ${vs} 家威秀影城（地圖上灰色的 🎬）不開放程式讀取場次，請點地圖上的威秀到官網查。`));
+      return;
+    }
+    const fs = shownFilms();
+    listBox.append(el('p', 'mp-count', `${fs.length} 部動畫電影・秀泰 ${st} 家影城（${movies.fetched} 更新）`));
+    if (!fs.length) listBox.append(el('p', 'empty', query ? '找不到符合的動畫電影' : '接下來幾天沒有動畫電影場次'));
+    fs.forEach((f) => {
+      const ss = upcoming(f.sessions);
+      if (!ss.length) return;
+      const b = el('button', 'mp-item mv-item');
+      b.type = 'button';
+      const fmts = [...new Set(ss.map((x) => x.fmt))].sort((a, b) => (a === '一般' ? -1 : b === '一般' ? 1 : a.localeCompare(b)));
+      const tags = [...new Set(ss.map((x) => x.tag).filter(Boolean))];
+      b.append(filmTitle(f, 'mp-item-name'), el('span', 'mp-item-sub', `${new Set(ss.map((x) => x.th)).size} 家影城・${ss.length} 場・最近 ${dayLabel(ss[0].at.slice(0, 10))} ${ss[0].at.slice(11)}`));
+      const chips = el('span', 'mv-chips');
+      fmts.concat(tags).forEach((t) => chips.append(el('i', t === '一般' ? '' : 'hi', t)));
+      b.append(chips);
+      b.addEventListener('click', () => selectFilm(f.key));
+      listBox.append(b);
+    });
+    listBox.append(el('p', 'mp-note', `威秀 ${vs} 家影城只標位置（官網不開放程式讀取），點地圖上灰色的 🎬 可到威秀官網查場次。動畫電影＝秀泰分類為動畫的片，或北部動漫活動表裡的電影（⭐）。`));
+  }
+
+  function loadMovies() {
+    if (movies || moviesLoading) return moviesLoading || Promise.resolve();
+    moviesLoading = fetch('/api/movies/', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
+      .then((d) => { movies = d; })
+      .catch(() => { say('動畫電影場次暫時讀不到，請稍後再切換一次。', true); })
+      .finally(() => { moviesLoading = null; });
+    return moviesLoading;
+  }
+
+  const MODE_KEY = 'ukiyoMapMode';
+  function setMode(m) {
+    mode = m === 'movies' ? 'movies' : 'events';
+    try { localStorage.setItem(MODE_KEY, mode); } catch { /* 無痕模式 */ }
+    $('mp-mode').querySelectorAll('.mp-mode-btn').forEach((b) => {
+      const on = b.dataset.mode === mode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    panel.classList.toggle('mp-movies', mode === 'movies');
+    whenBox.hidden = mode === 'movies';
+    daysBox.hidden = mode !== 'movies';
+    qInput.placeholder = mode === 'movies' ? '搜尋動畫電影片名' : '搜尋活動、作品、地點';
+    qInput.value = '';
+    query = '';
+    qClear.hidden = true;
+    sugg.hidden = true;
+    say('');
+    if (!map) return;
+    map.closePopup();
+    if (mode === 'events') { render(true); return; }
+    drawDays();
+    drawTheaters(false);
+    drawMovieList();
+    loadMovies().then(() => { if (mode === 'movies') { drawDays(); drawTheaters(true); drawMovieList(); } });
+  }
+  $('mp-mode').querySelectorAll('.mp-mode-btn').forEach((b) => b.addEventListener('click', () => { if (b.dataset.mode !== mode) setMode(b.dataset.mode); }));
 
   // ---------- ⛶ 全畫面 ----------
   // 把地圖外框（#mp-wrap）搬進全畫面圖層 #mp-full，關掉時搬回原位；返回鍵會先關這層（backclose.js 的 SEL）
@@ -440,6 +707,7 @@
   function drawSugg() {
     sugg.innerHTML = '';
     if (!query || document.activeElement !== qInput) { sugg.hidden = true; return; }
+    if (mode === 'movies') { drawFilmSugg(); return; }
     const U = window.UkiyoEvents;
     const all = events.filter((e) => matches(e, query));
     const hits = all.filter(hasCoord);
@@ -466,6 +734,7 @@
     qClear.hidden = !qInput.value;
     drawSugg();
     if (!map) return;
+    if (mode === 'movies') { drawMovieList(); return; }   // 電影模式：搜尋只篩下方片單，選了片才換地圖
     render(true);   // 地圖縮放到符合的活動（清空時回到全部）
     if (query && !filtered().some(hasCoord)) say('地圖上沒有符合搜尋的活動。', true);
     else if (msg.classList.contains('warn') && msg.textContent.startsWith('地圖上沒有符合')) say('');

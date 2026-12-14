@@ -131,7 +131,7 @@ class EventsMapTests(TestCase):
         self.assertIn('id="panel-map"', html)
         self.assertRegex(html, r'data-leaflet-js="/static/vendor/leaflet/leaflet[.\w]*\.js"')
         self.assertRegex(html, r'src="/static/js/map[.\w]*\.js"')
-        for el_id in ("mp-full", "mp-full-close", "mp-full-btn", "mp-search-btn", "mp-q"):   # ⛶ 全畫面與 🔍 搜尋
+        for el_id in ("mp-full", "mp-full-close", "mp-full-btn", "mp-search-btn", "mp-q", "mp-mode", "mp-days"):   # ⛶ 全畫面與 🔍 搜尋
             self.assertIn(f'id="{el_id}"', html)
         res = self.client.post("/api/prefs/", json.dumps({"hidden_tabs": []}), content_type="application/json")
         self.assertNotIn("map", res.json()["hidden_tabs"])
@@ -366,3 +366,98 @@ class IntroAndBgmTests(TestCase):
         self.assertIn('id="u-bgm"', self.client.get("/").content.decode())
         from .playlist import load_snapshot
         self.assertIn(BGM_SONG + ".m4a", load_snapshot())   # 也在音樂清單裡
+
+class AnimeMoviesTests(TestCase):
+    """🎬 動畫電影場次（player/movies.py）：整理秀泰資料、只留動畫、特別場合併、更新時間點"""
+
+    def setUp(self):
+        from django.core.cache import caches
+        caches["chat"].clear()
+
+    def _fake(self):
+        from datetime import datetime
+        from player import movies
+        tw = movies.TAIPEI
+        now = datetime(2026, 12, 14, 11, 0, tzinfo=tw)
+
+        def iso(h, d=14):
+            return datetime(2026, 12, d, h, 0, tzinfo=tw).astimezone(movies.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        programs = [
+            {"id": 1, "name": "神隱少女", "nameAlternative": "Spirited Away", "genres": ["drama", "animation"], "duration": 7500, "rating": "g"},
+            {"id": 2, "name": "神隱少女 尋名之旅場", "nameAlternative": "Spirited Away", "genres": ["drama", "animation"], "duration": 7500},
+            {"id": 3, "name": "沙丘：第三部", "nameAlternative": "DUNE: PART THREE", "genres": ["science fiction"]},
+            {"id": 4, "name": "你與花火與約定", "nameAlternative": "You, Fireworks", "genres": ["romance"]},
+        ]
+        events = [
+            {"programId": 1, "startedAt": iso(12), "status": "active", "meta": {"format": "數位 日語"}},
+            {"programId": 1, "startedAt": iso(9), "status": "active", "meta": {"format": "數位 日語"}},          # 已開演，不留
+            {"programId": 2, "startedAt": iso(17), "status": "active", "meta": {"format": "數位 日語"}},
+            {"programId": 1, "startedAt": iso(20, 15), "status": "active", "meta": {"format": "ULTRA 4DX 3D 日語"}},
+            {"programId": 3, "startedAt": iso(13), "status": "active", "meta": {"format": "IMAX 英語"}},           # 不是動畫
+            {"programId": 4, "startedAt": iso(14), "status": "active", "meta": {"format": "數位 日語"}},          # 活動表有列
+            {"programId": 1, "startedAt": iso(12, 30), "status": "active", "meta": {"format": "數位 日語"}},      # 超過 7 天
+        ]
+        payload = {"programs": programs, "events": events}
+        return now, payload
+
+    def test_build_keeps_anime_and_merges_specials(self):
+        from unittest import mock
+        from player import movies
+        now, payload = self._fake()
+        sheet = [{"type": "電影", "name": "你與花火與約定"}, {"type": "快閃店", "name": "沙丘：第三部 快閃"}]
+        with mock.patch.object(movies, "_get", return_value=payload), \
+                mock.patch("player.events.get_events", return_value=(sheet, True)):
+            data = movies.build(now)
+        names = [f["name"] for f in data["films"]]
+        self.assertEqual(names, ["你與花火與約定", "神隱少女"])          # 活動表的排前面；沙丘不是動畫也不在活動表
+        sen = data["films"][1]
+        self.assertEqual(sen["event"], "")
+        five = len([t for t in movies.THEATERS if t["chain"] == "秀泰"])
+        self.assertEqual(len(sen["sessions"]), 3 * five)                  # 每家：12:00、17:00 特別場、明天 4DX
+        first = sen["sessions"][0]
+        self.assertEqual((first["at"], first["fmt"], first["lang"], first["tag"]), ("2026-12-14T12:00", "一般", "日語", ""))
+        self.assertIn(("尋名之旅場", "2026-12-14T17:00"), {(x["tag"], x["at"]) for x in sen["sessions"]})
+        self.assertIn("ULTRA 4DX 3D", {x["fmt"] for x in sen["sessions"]})
+        self.assertEqual(data["films"][0]["event"], "你與花火與約定")
+        vs = [t for t in data["theaters"] if t["chain"] == "威秀"]
+        self.assertTrue(vs and not any(t["hasTimes"] for t in vs))     # 威秀只標位置
+
+    def test_title_and_format_helpers(self):
+        from player.movies import norm_title, split_format
+        self.assertEqual(norm_title("《神隱少女》25 周年重返大銀幕"), norm_title("神隱少女"))
+        self.assertEqual(norm_title("劇場版 來自深淵：覺醒的神秘"), norm_title("劇場版 來自深淵: 覺醒的神祕"))
+        self.assertEqual(split_format("數位 日語"), ("一般", "日語"))
+        self.assertEqual(split_format("Dolby Vision + Atmos IV 英語"), ("Dolby Vision + Atmos IV", "英語"))
+        self.assertEqual(split_format(""), ("一般", ""))
+
+    def test_refresh_points(self):
+        from datetime import datetime
+        from player.movies import TAIPEI, last_refresh_point
+        def at(m, d, h, mi):
+            return datetime(2026, m, d, h, mi, tzinfo=TAIPEI)
+        # 12/14 是週一：22:00 → 當天 21:30；05:00 → 前一天（週日，沒有晚上那次）06:00
+        self.assertEqual(last_refresh_point(at(12, 14, 22, 0)), at(12, 14, 21, 30).timestamp())
+        self.assertEqual(last_refresh_point(at(12, 14, 5, 0)), at(12, 13, 6, 0).timestamp())
+        # 12/18 週五 23:00 → 當天 06:00（週五沒有晚上那次）
+        self.assertEqual(last_refresh_point(at(12, 18, 23, 0)), at(12, 18, 6, 0).timestamp())
+
+    def test_api_uses_shared_cache(self):
+        from unittest import mock
+        from player import movies
+        user = User.objects.create_user("mv1", password="pw-123456")
+        self.assertEqual(self.client.get("/api/movies/").status_code, 302)    # 要登入
+        self.client.force_login(user)
+        fake = {"theaters": [], "films": [], "fetched": "12/14 11:00", "days": 7}
+        with mock.patch.object(movies, "build", return_value=dict(fake)) as b:
+            r1 = self.client.get("/api/movies/").json()
+            r2 = self.client.get("/api/movies/").json()
+        self.assertEqual(b.call_count, 1)                                     # 第二次用快取
+        self.assertTrue(r1["fresh"] and r2["fresh"])
+        self.assertNotIn("_ts", r1)
+        with mock.patch.object(movies, "build", side_effect=OSError("down")):
+            from django.core.cache import caches
+            caches["chat"].clear()
+            movies._retry_at = 0.0
+            res = self.client.get("/api/movies/")
+        movies._retry_at = 0.0
+        self.assertEqual(res.status_code, 503)

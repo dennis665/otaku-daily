@@ -292,6 +292,12 @@
 
 <section id="panel-map" class="panel" data-leaflet-js="{% static 'vendor/leaflet/leaflet.js' %}" data-leaflet-css="{% static 'vendor/leaflet/leaflet.css' %}">
   {# 🗺️ 活動地圖：試算表「座標」欄有填的活動標在地圖上；📍 讀取目前位置只在手機上算距離，不傳給伺服器（map.js） #}
+  {# 🎪 活動／🎬 電影（動畫電影場次，player/movies.py）兩種模式，選的模式記在這台手機 #}
+  <div class="mp-mode" id="mp-mode" role="tablist" aria-label="地圖顯示">
+    <button class="mp-mode-btn active" data-mode="events" type="button" role="tab" aria-selected="true">🎪 活動</button>
+    <button class="mp-mode-btn" data-mode="movies" type="button" role="tab" aria-selected="false">🎬 動畫電影場次</button>
+  </div>
+  <div class="chips" id="mp-days" role="group" aria-label="日期" hidden></div>
   <div class="chips" id="mp-when" role="group" aria-label="時間">
     <button class="chip active" data-when="all" type="button">全部</button>
     <button class="chip" data-when="now" type="button">進行中</button>

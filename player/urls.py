@@ -13,6 +13,7 @@ urlpatterns = [
     path("ai/calendar2027/img/<str:name>", views.calendar2027_img, name="calendar2027_img"),
     path("guide/media/<str:name>", views.guide_media, name="guide_media"),
     path("api/events/", views.events_api, name="events_api"),
+    path("api/movies/", views.movies_api, name="movies_api"),
     path("api/song-requests/", views.song_requests, name="song_requests"),
     path("api/song-requests/missing/", views.song_request_missing, name="song_request_missing"),
     path("api/song-requests/missing/skip/", views.song_request_skip, name="song_request_skip"),
