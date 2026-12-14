@@ -374,6 +374,20 @@ class AnimeMoviesTests(TestCase):
         from django.core.cache import caches
         caches["chat"].clear()
 
+    # 開眼戲院頁的片段（結構照實際頁面）
+    AT_PAGE = """
+    <ul id="theaterShowtimeTable"><li class="filmTitle"><a href="/movie/fsjp1/">神隱少女</a></li>
+      <li><ul><li><img src="x"></li><li>片長：125分</li></ul>
+      <ul><li class="filmVersion">日語版</li><li>11：40</li><li>00：30</li>
+      <li class="theaterElse"><a href="/showtime/fsjp1/a02/">其他戲院(1)</a></li></ul></li></ul>
+    <ul id="theaterShowtimeTable"><li class="filmTitle"><a href="/movie/fsjp1/">神隱少女</a></li>
+      <li><ul><li>片長：125分</li></ul>
+      <ul><li class="filmVersion">4DX版</li><li>22：50</li></ul></li></ul>
+    <ul id="theaterShowtimeTable"><li class="filmTitle"><a href="/movie/fujp2/">皎潔深宵之月</a></li>
+      <li><ul><li>片長：118分</li></ul>
+      <ul><li>16：55</li></ul></li></ul>
+    """
+
     def _fake(self):
         from datetime import datetime
         from player import movies
@@ -406,6 +420,7 @@ class AnimeMoviesTests(TestCase):
         now, payload = self._fake()
         sheet = [{"type": "電影", "name": "你與花火與約定"}, {"type": "快閃店", "name": "沙丘：第三部 快閃"}]
         with mock.patch.object(movies, "_get", return_value=payload), \
+                mock.patch.object(movies, "_get_html", return_value=self.AT_PAGE), \
                 mock.patch("player.events.get_events", return_value=(sheet, True)):
             data = movies.build(now)
         names = [f["name"] for f in data["films"]]
@@ -413,14 +428,41 @@ class AnimeMoviesTests(TestCase):
         sen = data["films"][1]
         self.assertEqual(sen["event"], "")
         five = len([t for t in movies.THEATERS if t["chain"] == "秀泰"])
-        self.assertEqual(len(sen["sessions"]), 3 * five)                  # 每家：12:00、17:00 特別場、明天 4DX
-        first = sen["sessions"][0]
+        self.assertEqual(len([x for x in sen["sessions"] if x["th"].startswith("st-")]), 3 * five)   # 秀泰每家：12:00、17:00 特別場、明天 4DX
+        first = next(x for x in sen["sessions"] if x["th"].startswith("st-"))
         self.assertEqual((first["at"], first["fmt"], first["lang"], first["tag"]), ("2026-12-14T12:00", "一般", "日語", ""))
         self.assertIn(("尋名之旅場", "2026-12-14T17:00"), {(x["tag"], x["at"]) for x in sen["sessions"]})
         self.assertIn("ULTRA 4DX 3D", {x["fmt"] for x in sen["sessions"]})
         self.assertEqual(data["films"][0]["event"], "你與花火與約定")
         vs = [t for t in data["theaters"] if t["chain"] == "威秀"]
-        self.assertTrue(vs and not any(t["hasTimes"] for t in vs))     # 威秀只標位置
+        self.assertTrue(vs and all(t["hasTimes"] and "atmovies" in t["src"] for t in vs))
+        # 威秀（開眼）：神隱少女併進同一部、4DX 版＝版本、日語版＝語言；不是動畫的片不收
+        vs_sen = [x for x in sen["sessions"] if x["th"].startswith("vs-")]
+        self.assertIn(("4DX", "", "2026-12-14T22:50"), {(x["fmt"], x["lang"], x["at"]) for x in vs_sen})
+        self.assertIn(("一般", "日語", "2026-12-15T00:30"), {(x["fmt"], x["lang"], x["at"]) for x in vs_sen})   # 凌晨場算隔天
+        self.assertNotIn("皎潔深宵之月", [f["name"] for f in data["films"]])
+
+    def test_vieshow_page_failure_only_marks_that_theater(self):
+        from unittest import mock
+        from player import movies
+        now, payload = self._fake()
+        def flaky(url):
+            if "t02b08" in url:
+                raise OSError("down")
+            return self.AT_PAGE
+        with mock.patch.object(movies, "_get", return_value=payload), \
+                mock.patch.object(movies, "_get_html", side_effect=flaky), \
+                mock.patch("player.events.get_events", return_value=([], True)):
+            data = movies.build(now)
+        ok = {t["id"]: t["hasTimes"] for t in data["theaters"]}
+        self.assertFalse(ok["vs-TX"])
+        self.assertTrue(ok["vs-TP"])
+
+    def test_version_split(self):
+        from player.movies import split_version
+        self.assertEqual(split_version("日語版"), ("一般", "日語", ""))
+        self.assertEqual(split_version("IMAX 3D版"), ("IMAX 3D", "", ""))
+        self.assertEqual(split_version("十週年重映"), ("一般", "", "十週年重映"))
 
     def test_title_and_format_helpers(self):
         from player.movies import norm_title, split_format
@@ -435,11 +477,11 @@ class AnimeMoviesTests(TestCase):
         from player.movies import TAIPEI, last_refresh_point
         def at(m, d, h, mi):
             return datetime(2026, m, d, h, mi, tzinfo=TAIPEI)
-        # 12/14 是週一：22:00 → 當天 21:30；05:00 → 前一天（週日，沒有晚上那次）06:00
+        # 12/14 是週一：22:00 → 當天 21:30；09:00 → 前一天（週日，沒有晚上那次）10:30
         self.assertEqual(last_refresh_point(at(12, 14, 22, 0)), at(12, 14, 21, 30).timestamp())
-        self.assertEqual(last_refresh_point(at(12, 14, 5, 0)), at(12, 13, 6, 0).timestamp())
-        # 12/18 週五 23:00 → 當天 06:00（週五沒有晚上那次）
-        self.assertEqual(last_refresh_point(at(12, 18, 23, 0)), at(12, 18, 6, 0).timestamp())
+        self.assertEqual(last_refresh_point(at(12, 14, 9, 0)), at(12, 13, 10, 30).timestamp())
+        # 12/18 週五 23:00 → 當天 10:30（週五沒有晚上那次）
+        self.assertEqual(last_refresh_point(at(12, 18, 23, 0)), at(12, 18, 10, 30).timestamp())
 
     def test_api_uses_shared_cache(self):
         from unittest import mock

@@ -903,3 +903,7 @@ body.mp-full-open .mini { display: none; }
 .mv-th { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: grid; gap: 8px; margin-bottom: 8px; }
 .mv-th-name { text-align: left; border: 0; background: none; color: var(--text); font: inherit; font-weight: 800; padding: 0; cursor: pointer; }
 .mv-th-day { display: grid; gap: 3px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.mv-pin.vs .mv-pin-in { background: #e8475f; }
+.mv-pin.nodata .mv-pin-in { background: #8d8aa8; }
+.mv-src { margin: 4px 0 0; font-size: .72rem; color: var(--muted); }
+.mv-src a, .mp-note a { color: var(--cyan); }

@@ -406,7 +406,7 @@
   tab.addEventListener('click', onShow);
   if (tab.classList.contains('active')) onShow();
 
-  // ---------- 🎬 動畫電影場次（player/movies.py：秀泰公開資料；威秀只標位置＋連官網） ----------
+  // ---------- 🎬 動畫電影場次（player/movies.py：秀泰公開資料；威秀改用開眼電影網，只有今明兩天） ----------
   const daysBox = $('mp-days');
   const whenBox = $('mp-when');
   const WEEK = '日一二三四五六';
@@ -450,10 +450,14 @@
     return t;
   }
 
+  const isVs = (t) => t.chain === '威秀';
+  const filmLink = (f) => (/showtimes\.com\.tw/.test(f.url) ? extLink('act', '🎟️ 秀泰訂票', f.url) : extLink('act', 'ℹ️ 電影資訊', f.url));
+  // 威秀的場次來自開眼電影網：註明來源並連回去
+  const vsSource = (t) => { const p = el('p', 'mv-src', '威秀場次來源：'); p.append(extLink('', '開眼電影網', t.src)); p.append('（只有今明兩天）'); return p; };
+
   function theaterIcon(t, n) {
-    const vs = !t.hasTimes;
-    const html = `<span class="mv-pin-in"><i>🎬</i></span><em>${vs ? '威秀' : '秀泰'}</em>${n ? `<b>${n}</b>` : ''}`;
-    return window.L.divIcon({ className: `mv-pin${vs ? ' vs' : ''}${film && !n ? ' dim' : ''}`, html, iconSize: [38, 38], iconAnchor: [19, 38], popupAnchor: [0, -34] });
+    const html = `<span class="mv-pin-in"><i>🎬</i></span><em>${t.chain}</em>${n ? `<b>${n}</b>` : ''}`;
+    return window.L.divIcon({ className: `mv-pin${isVs(t) ? ' vs' : ''}${t.hasTimes ? '' : ' nodata'}${film && !n ? ' dim' : ''}`, html, iconSize: [38, 38], iconAnchor: [19, 38], popupAnchor: [0, -34] });
   }
 
   function theaterPopup(t) {
@@ -463,7 +467,7 @@
     if (me) head.append(el('span', 'mp-pop-dist', `📍 約 ${distText(distance(me, t))}`));
     wrap.append(head);
     if (!t.hasTimes) {
-      wrap.append(el('p', 'mp-pop-line', '威秀官網不開放程式讀取場次，請到官網的場次查詢選這家影城。'));
+      wrap.append(el('p', 'mp-pop-line', '這家影城的場次暫時讀不到，請到官網的場次查詢選這家影城。'));
       const acts = el('div', 'mp-pop-acts');
       acts.append(extLink('act', '🎟️ 威秀場次查詢', t.url), extLink('act', '🧭 導航', `https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}`));
       wrap.append(acts);
@@ -479,10 +483,13 @@
       it.append(filmTitle(f, 'mp-pop-name'), formatRows(ss));
       wrap.append(it);
     });
-    if (!any) wrap.append(el('p', 'mp-pop-line', film ? '這天這家沒有這部片的場次，換個日期看看。' : '這天沒有動畫電影場次。'));
+    if (!any) wrap.append(el('p', 'mp-pop-line', `${film ? '這天這家沒有這部片的場次' : '這天沒有動畫電影場次'}${isVs(t) ? '（威秀只查得到今明兩天）' : '，換個日期看看'}。`));
     const acts = el('div', 'mp-pop-acts');
-    acts.append(extLink('act', '🎟️ 秀泰訂票', film ? movies.films.find((f) => f.key === film).url : t.url), extLink('act', '🧭 導航', `https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}`));
+    if (isVs(t)) acts.append(extLink('act', '🎟️ 威秀訂票', t.url));
+    else acts.append(film ? filmLink(movies.films.find((f) => f.key === film)) : extLink('act', '🎟️ 秀泰訂票', t.url));
+    acts.append(extLink('act', '🧭 導航', `https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}`));
     wrap.append(acts);
+    if (isVs(t)) wrap.append(vsSource(t));
     return wrap;
   }
 
@@ -500,7 +507,7 @@
         if (film) n = upcoming(fs[0] ? fs[0].sessions : []).filter((x) => x.th === t.id && x.at.startsWith(day)).length;
         else n = fs.filter((f) => upcoming(f.sessions).some((x) => x.th === t.id && x.at.startsWith(day))).length;
       }
-      const m = window.L.marker([t.lat, t.lng], { icon: theaterIcon(t, n), title: t.name, zIndexOffset: t.hasTimes ? 100 : 0 });
+      const m = window.L.marker([t.lat, t.lng], { icon: theaterIcon(t, n), title: t.name, zIndexOffset: n ? 100 : 0 });
       m.bindPopup(() => theaterPopup(t), { maxWidth: 290, maxHeight: 340, autoPanPadding: [16, 16], autoPanPaddingTopLeft: [16, 60] });
       m.addTo(layer);
       markers.set(t.id, m);
@@ -558,8 +565,8 @@
   function drawMovieList() {
     listBox.innerHTML = '';
     if (!movies) { listBox.append(el('p', 'empty', moviesLoading ? '讀取場次中…' : '場次資料暫時讀不到，請稍後再試')); return; }
-    const st = movies.theaters.filter((t) => t.hasTimes).length;
-    const vs = movies.theaters.length - st;
+    const st = movies.theaters.filter((t) => !isVs(t) && t.hasTimes).length;
+    const vs = movies.theaters.filter((t) => isVs(t) && t.hasTimes).length;
     if (film) {
       const f = movies.films.find((x) => x.key === film);
       if (!f) { film = ''; drawMovieList(); return; }
@@ -574,7 +581,7 @@
       const meta = [f.alt, f.minutes ? `${f.minutes} 分鐘` : ''].filter(Boolean).join('・');
       if (meta) card.append(el('p', 'mv-sub', meta));
       const acts = el('div', 'mp-pop-acts');
-      acts.append(extLink('act', '🎟️ 秀泰訂票', f.url));
+      acts.append(filmLink(f));
       card.append(acts);
       listBox.append(card);
       const ths = movies.theaters.filter((t) => t.hasTimes && upcoming(f.sessions).some((x) => x.th === t.id));
@@ -601,13 +608,14 @@
           d.append(el('span', 'mv-day', dayLabel(k)), formatRows(ss));
           box.append(d);
         });
+        if (isVs(t)) box.append(vsSource(t));
         listBox.append(box);
       });
-      listBox.append(el('p', 'mp-note', `另有 ${vs} 家威秀影城（地圖上灰色的 🎬）不開放程式讀取場次，請點地圖上的威秀到官網查。`));
+      if (movies.theaters.some((t) => isVs(t) && t.hasTimes)) listBox.append(el('p', 'mp-note', '威秀的場次來自開眼電影網，只查得到今明兩天；秀泰最多 7 天。'));
       return;
     }
     const fs = shownFilms();
-    listBox.append(el('p', 'mp-count', `${fs.length} 部動畫電影・秀泰 ${st} 家影城（${movies.fetched} 更新）`));
+    listBox.append(el('p', 'mp-count', `${fs.length} 部動畫電影・秀泰 ${st} 家・威秀 ${vs} 家（${movies.fetched} 更新）`));
     if (!fs.length) listBox.append(el('p', 'empty', query ? '找不到符合的動畫電影' : '接下來幾天沒有動畫電影場次'));
     fs.forEach((f) => {
       const ss = upcoming(f.sessions);
@@ -623,7 +631,9 @@
       b.addEventListener('click', () => selectFilm(f.key));
       listBox.append(b);
     });
-    listBox.append(el('p', 'mp-note', `威秀 ${vs} 家影城只標位置（官網不開放程式讀取），點地圖上灰色的 🎬 可到威秀官網查場次。動畫電影＝秀泰分類為動畫的片，或北部動漫活動表裡的電影（⭐）。`));
+    const note = el('p', 'mp-note', '動畫電影＝秀泰分類為動畫的片，或北部動漫活動表裡的電影（⭐）。威秀的場次來自 ');
+    note.append(extLink('', '開眼電影網', 'https://www.atmovies.com.tw/showtime/a02/'), '，只有今明兩天、而且只收秀泰也有上映或活動表有列的片。');
+    listBox.append(note);
   }
 
   function loadMovies() {
