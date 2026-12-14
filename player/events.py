@@ -42,9 +42,14 @@ COLUMNS = {
     "來源連結": "url",
     "首次收錄": "added",
     "最後確認": "checked",
+    "座標": "coord",   # 「緯度, 經度」，給 🗺️ 地圖分頁標記用；空白＝不標（全台戲院、地點未定）
 }
 UNVERIFIED = re.compile(r"[（(]\s*未開頁核實\s*[)）]")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+COORD = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*[,，、\s]\s*(-?\d+(?:\.\d+)?)\s*$")
+# 座標合理範圍（台灣本島與周邊），超出就當作填錯、不標在地圖上
+LAT_RANGE = (21.8, 25.4)
+LNG_RANGE = (119.3, 122.1)
 
 _cache = {"data": None, "timestamp": 0.0, "retry_at": 0.0}
 
@@ -71,8 +76,20 @@ def parse_events(text):
         item["summary"] = UNVERIFIED.sub("", item["summary"]).strip()
         if not item["url"].startswith(("http://", "https://")):
             item["url"] = ""
+        item["lat"], item["lng"] = parse_coord(item.pop("coord"))
         events.append(item)
     return events
+
+
+def parse_coord(text):
+    """「25.0446, 121.5292」→ (25.0446, 121.5292)；空白、格式不對或超出台灣範圍回傳 (None, None)"""
+    m = COORD.match(text or "")
+    if not m:
+        return None, None
+    lat, lng = float(m.group(1)), float(m.group(2))
+    if not (LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LNG_RANGE[0] <= lng <= LNG_RANGE[1]):
+        return None, None
+    return round(lat, 5), round(lng, 5)
 
 
 def load_snapshot():

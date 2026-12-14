@@ -104,6 +104,7 @@
   <button class="tab" data-tab="video" role="tab"{% if "video" in hidden_tabs %} hidden{% endif %}><i>🎬</i><span>影片 <b>{{ video_count }}</b></span></button>
   <button class="tab" data-tab="works" role="tab"{% if "works" in hidden_tabs %} hidden{% endif %}><i>✨</i><span>AI創作</span></button>
   <button class="tab" data-tab="events" role="tab"{% if "events" in hidden_tabs %} hidden{% endif %}><i>🎪</i><span>活動 <b id="e-count">…</b></span></button>
+  <button class="tab" data-tab="map" role="tab"{% if "map" in hidden_tabs %} hidden{% endif %}><i>🗺️</i><span>地圖</span></button>
   <button class="tab" data-tab="plan" role="tab"{% if "plan" in hidden_tabs %} hidden{% endif %}><i>📅</i><span>行程 <b id="p-count">…</b></span></button>
   <button class="tab" data-tab="drama" role="tab"{% if "drama" in hidden_tabs %} hidden{% endif %}><i>📺</i><span>追劇 <b id="d-count">…</b></span></button>
   <button class="tab" data-tab="gacha" role="tab"{% if "gacha" in hidden_tabs %} hidden{% endif %}><i>🎴</i><span>抽卡 <b id="g-count">…</b></span></button>
@@ -287,6 +288,22 @@
   <div id="e-pager-top"></div>
   <div class="events" id="e-list"></div>
   <div id="e-pager-bottom"></div>
+</section>
+
+<section id="panel-map" class="panel" data-leaflet-js="{% static 'vendor/leaflet/leaflet.js' %}" data-leaflet-css="{% static 'vendor/leaflet/leaflet.css' %}">
+  {# 🗺️ 活動地圖：試算表「座標」欄有填的活動標在地圖上；📍 讀取目前位置只在手機上算距離，不傳給伺服器（map.js） #}
+  <div class="chips" id="mp-when" role="group" aria-label="時間">
+    <button class="chip active" data-when="all" type="button">全部</button>
+    <button class="chip" data-when="now" type="button">進行中</button>
+    <button class="chip" data-when="weekend" type="button">這個週末</button>
+    <button class="chip" data-when="soon" type="button">即將開始</button>
+  </div>
+  <div class="mp-wrap">
+    <div class="mp-map" id="mp-map" aria-label="活動地圖"></div>
+    <button class="mp-locate" id="mp-locate" type="button" aria-label="顯示我的位置">📍 我的位置</button>
+  </div>
+  <p class="mp-msg" id="mp-msg" role="status"></p>
+  <div class="mp-list" id="mp-list"></div>
 </section>
 
 <section id="panel-plan" class="panel">
@@ -535,6 +552,7 @@
       <label class="toggle-row"><span>🎬 影片</span><input type="checkbox" data-tab="video"></label>
       <label class="toggle-row"><span>✨ AI創作</span><input type="checkbox" data-tab="works"></label>
       <label class="toggle-row"><span>🎪 活動</span><input type="checkbox" data-tab="events"></label>
+      <label class="toggle-row"><span>🗺️ 地圖</span><small>活動地點與目前位置</small><input type="checkbox" data-tab="map"></label>
       <label class="toggle-row"><span>📅 行程</span><input type="checkbox" data-tab="plan"></label>
       <label class="toggle-row"><span>📺 追劇</span><input type="checkbox" data-tab="drama"></label>
       <label class="toggle-row"><span>🎴 抽卡</span><input type="checkbox" data-tab="gacha"></label>
@@ -713,6 +731,7 @@
 <script src="{% static 'js/songreq.js' %}"></script>
 <script src="{% static 'js/works.js' %}"></script>
 <script src="{% static 'js/events.js' %}"></script>
+<script src="{% static 'js/map.js' %}"></script>
 <script src="{% static 'js/planner.js' %}"></script>
 <script src="{% static 'js/notify.js' %}"></script>
 <script src="{% static 'js/viewer.js' %}"></script>

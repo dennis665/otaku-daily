@@ -79,6 +79,70 @@ class EventsRefreshTests(TestCase):
             self.assertTrue(ev.fetched_at())
 
 
+class EventsMapTests(TestCase):
+    """🗺️ 活動地圖：試算表「座標」欄轉成 lat／lng，地圖分頁可在分頁設定開關"""
+
+    CSV = (
+        "類型,活動名稱,作品/IP,地點,開始日,結束日,摘要,來源連結,首次收錄,最後確認,座標\n"
+        '展覽,華山展,X,台北市 華山1914,2026-12-01,2027-01-01,,https://a.tw,,,"25.0446, 121.5292"\n'
+        "快閃店,全形逗號,X,台北,2026-12-01,,,,,,25.0421，121.5082\n"
+        "電影,全台電影,X,全台戲院,2026-12-01,,,,,,\n"
+        "其他,填錯欄位,X,台北,2026-12-01,,,,,,台北市\n"
+        'X,超出台灣,X,東京,2026-12-01,,,,,,"35.68, 139.76"\n'
+        'X,經緯度顛倒,X,台北,2026-12-01,,,,,,"121.5292, 25.0446"\n'
+    )
+
+    def test_parse_coordinates(self):
+        from player.events import parse_events
+        ev = {e["name"]: e for e in parse_events(self.CSV)}
+        self.assertEqual((ev["華山展"]["lat"], ev["華山展"]["lng"]), (25.0446, 121.5292))
+        self.assertEqual((ev["全形逗號"]["lat"], ev["全形逗號"]["lng"]), (25.0421, 121.5082))
+        for name in ("全台電影", "填錯欄位", "超出台灣", "經緯度顛倒"):
+            self.assertIsNone(ev[name]["lat"], name)
+            self.assertIsNone(ev[name]["lng"], name)
+        self.assertNotIn("coord", ev["華山展"])
+
+    def test_old_sheet_without_coordinate_column(self):
+        from player.events import parse_events
+        old = "類型,活動名稱,地點\n展覽,舊表格,台北\n"
+        e = parse_events(old)[0]
+        self.assertIsNone(e["lat"])
+
+    def test_api_returns_coordinates(self):
+        from unittest import mock
+
+        from player import events as ev
+        user = User.objects.create_user("map", password="pw-123456")
+        self.client.force_login(user)
+        ev._cache.update(data=None, timestamp=0.0, retry_at=0.0)
+        with mock.patch.object(ev, "fetch_csv", return_value=self.CSV):
+            data = self.client.get("/api/events/").json()
+        ev._cache.update(data=None, timestamp=0.0, retry_at=0.0)
+        hua = next(e for e in data["events"] if e["name"] == "華山展")
+        self.assertEqual((hua["lat"], hua["lng"]), (25.0446, 121.5292))
+
+    def test_map_tab_toggle(self):
+        from .models import HIDEABLE_TABS
+        self.assertIn("map", HIDEABLE_TABS)
+        user = User.objects.create_user("map2", password="pw-123456")
+        self.client.force_login(user)
+        html = self.client.get("/").content.decode()
+        self.assertIn('data-tab="map" role="tab" hidden', html)        # 新帳號預設只開音樂
+        self.assertIn('id="panel-map"', html)
+        self.assertRegex(html, r'data-leaflet-js="/static/vendor/leaflet/leaflet[.\w]*\.js"')
+        self.assertRegex(html, r'src="/static/js/map[.\w]*\.js"')
+        res = self.client.post("/api/prefs/", json.dumps({"hidden_tabs": []}), content_type="application/json")
+        self.assertNotIn("map", res.json()["hidden_tabs"])
+        self.assertNotIn('data-tab="map" role="tab" hidden', self.client.get("/").content.decode())
+
+    def test_snapshot_has_coordinates(self):
+        from player.events import load_snapshot
+        snap = load_snapshot()
+        self.assertTrue(snap)
+        self.assertTrue(all("lat" in e and "lng" in e for e in snap))
+        self.assertTrue(any(e["lat"] for e in snap))
+
+
 class PlaylistFormatTests(TestCase):
     def test_m4a_preferred_over_mp3_and_video_kept(self):
         from player.playlist import build_playlist

@@ -120,14 +120,7 @@
     if (window.Planner) {
       const add = el('button', 'act ev-add', '＋ 加入行程');
       add.type = 'button';
-      add.addEventListener('click', () => window.Planner.addFromEvent({
-        title: e.name,
-        type: e.type === '電影' ? 'MOVIE' : e.type === '展覽' ? 'EXHIBIT' : 'ANIME',
-        location: /各大戲院|未查到/.test(e.place) ? '' : e.place,
-        links: e.url ? [{ title: '活動資訊', url: e.url }] : [],
-        notes: [`活動期間：${dateText(e)}`, e.summary].filter(Boolean).join('\n'),
-        tbd: true,
-      }));
+      add.addEventListener('click', () => window.Planner.addFromEvent(planPreset(e)));
       foot.append(add);
     }
     if (e.url) foot.append(extLink('ev-src', '查看來源 ↗', e.url));
@@ -173,6 +166,25 @@
     });
   }
 
+  // 🗺️ 地圖分頁共用這裡讀到的活動（不另外打 API）：map.js 用 UkiyoEvents.load()／onChange()
+  const listeners = [];
+  window.UkiyoEvents = {
+    load: () => { kickLoad(); return loading.then(() => events); },
+    onChange: (cb) => listeners.push(cb),
+    dateText, activeOn, weekend, TYPE_EMOJI,
+    planPreset: (e) => planPreset(e),
+  };
+  function planPreset(e) {
+    return {
+      title: e.name,
+      type: e.type === '電影' ? 'MOVIE' : e.type === '展覽' ? 'EXHIBIT' : 'ANIME',
+      location: /各大戲院|未查到/.test(e.place) ? '' : e.place,
+      links: e.url ? [{ title: '活動資訊', url: e.url }] : [],
+      notes: [`活動期間：${dateText(e)}`, e.summary].filter(Boolean).join('\n'),
+      tbd: true,
+    };
+  }
+
   function setData(data) {
     const order = { now: 0, soon: 1 };
     events = (data.events || [])
@@ -190,6 +202,7 @@
     if (!data.fresh) meta.append(el('span', 'warn', '（暫時連不到試算表，顯示上次的資料）'));
     buildTypes();
     render();
+    listeners.forEach((cb) => cb(events));
   }
 
   function fail() {
