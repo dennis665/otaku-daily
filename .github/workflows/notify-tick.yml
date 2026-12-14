@@ -20,3 +20,19 @@ jobs:
       - name: 叫醒正式站並檢查提醒
         # 免費主機休眠時第一次請求要等 30～60 秒喚醒，所以給足時間並重試
         run: curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 90 -X POST https://otaku-daily.onrender.com/notify/tick/
+      - name: cron-job.org 的提醒檢查被自動停用時重新啟用
+        # 主機叫不醒時 cron-job.org 連續失敗會自動停用排程（2026-12-12 發生過，停了三天沒人發現）
+        # 金鑰在 cron-job.org → Settings → API 建立，存在 GitHub Secrets 的 CRONJOB_API_KEY；沒設定就略過
+        if: ${{ always() }}
+        env:
+          KEY: ${{ secrets.CRONJOB_API_KEY }}
+          JOB: "8803256"
+        run: |
+          if [ -z "$KEY" ]; then echo "沒有設定 CRONJOB_API_KEY，略過"; exit 0; fi
+          enabled=$(curl -fsS -H "Authorization: Bearer $KEY" "https://api.cron-job.org/jobs/$JOB" | jq -r '.jobDetails.enabled')
+          echo "提醒檢查排程 enabled=$enabled"
+          if [ "$enabled" = "false" ]; then
+            curl -fsS -X PATCH -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+              -d '{"job":{"enabled":true}}' "https://api.cron-job.org/jobs/$JOB"
+            echo "::warning::cron-job.org 的提醒檢查被停用了，已重新啟用"
+          fi
