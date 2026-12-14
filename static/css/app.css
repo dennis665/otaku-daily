@@ -865,8 +865,17 @@ body.sheet-open:not(.sub-open) .mini, body:has(#g-stage:not([hidden])) .mini, bo
 .mp-wrap:has(.mp-search:not([hidden])) .mp-hint { top: 56px; }
 /* ⛶ 全畫面：地圖蓋滿整個畫面（避開瀏海與底部橫條） */
 .mp-full { position: fixed; inset: 0; z-index: 870; background: var(--bg); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.mp-full .mp-wrap { margin: 0; height: 100%; }
+.mp-full:not([hidden]) { display: flex; flex-direction: column; }
+.mp-full .mp-ctrl { flex: none; padding: 8px 10px 2px; }
+.mp-full .mp-ctrl .mp-mode { margin-bottom: 6px; }
+.mp-full .mp-ctrl .chips { margin-bottom: 6px; }
+.mp-full .mp-wrap { margin: 0; flex: 1; min-height: 0; height: auto; }
 .mp-full .mp-map { height: 100%; border-radius: 0; border: 0; }
+/* 🎬 影城圓圈（縮小時合併的影城）與影城篩選 */
+.mp-cl.mv .mp-cl-in { background: rgba(255, 155, 61, .94); color: #fff; }
+.mp-cl.dim { opacity: .5; }
+.mv-cl-list li { align-items: center; }
+.mv-cl-th { border: 0; background: none; color: var(--text); font: inherit; font-size: .82rem; text-align: left; padding: 3px 0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .mp-full-close { display: none; }   /* 給返回鍵用（backclose.js 會按它），畫面上用右上的 ✕ */
 body.mp-full-open { overflow: hidden; }
 body.mp-full-open .mini { display: none; }

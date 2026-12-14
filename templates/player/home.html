@@ -293,9 +293,16 @@
 <section id="panel-map" class="panel" data-leaflet-js="{% static 'vendor/leaflet/leaflet.js' %}" data-leaflet-css="{% static 'vendor/leaflet/leaflet.css' %}">
   {# 🗺️ 活動地圖：試算表「座標」欄有填的活動標在地圖上；📍 讀取目前位置只在手機上算距離，不傳給伺服器（map.js） #}
   {# 🎪 活動／🎬 電影（動畫電影場次，player/movies.py）兩種模式，選的模式記在這台手機 #}
+  {# 上方控制列（模式、日期、影城、時間）：全畫面時跟地圖一起搬進 #mp-full #}
+  <div class="mp-ctrl" id="mp-ctrl">
   <div class="mp-mode" id="mp-mode" role="tablist" aria-label="地圖顯示">
     <button class="mp-mode-btn active" data-mode="events" type="button" role="tab" aria-selected="true">🎪 活動</button>
     <button class="mp-mode-btn" data-mode="movies" type="button" role="tab" aria-selected="false">🎬 動畫電影場次</button>
+  </div>
+  <div class="chips" id="mp-chain" role="group" aria-label="影城" hidden>
+    <button class="chip active" data-chain="" type="button">全部影城</button>
+    <button class="chip" data-chain="秀泰" type="button">🟠 秀泰</button>
+    <button class="chip" data-chain="威秀" type="button">🔴 威秀</button>
   </div>
   <div class="chips" id="mp-days" role="group" aria-label="日期" hidden></div>
   <div class="chips" id="mp-when" role="group" aria-label="時間">
@@ -303,6 +310,7 @@
     <button class="chip" data-when="now" type="button">進行中</button>
     <button class="chip" data-when="weekend" type="button">這個週末</button>
     <button class="chip" data-when="soon" type="button">即將開始</button>
+  </div>
   </div>
   <div class="mp-home" id="mp-home">
     <div class="mp-wrap" id="mp-wrap">
@@ -323,7 +331,7 @@
     </div>
   </div>
   <p class="mp-msg" id="mp-msg" role="status"></p>
-  {# 全畫面地圖：把上面的 #mp-wrap 搬進來（返回鍵會先關掉這層，backclose.js） #}
+  {# 全畫面地圖：把上面的 #mp-ctrl 與 #mp-wrap 搬進來（返回鍵會先關掉這層，backclose.js） #}
   <div class="mp-full" id="mp-full" hidden>
     <button class="mp-full-close" id="mp-full-close" type="button" aria-label="關閉全畫面">✕</button>
   </div>

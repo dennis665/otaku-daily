@@ -131,7 +131,7 @@ class EventsMapTests(TestCase):
         self.assertIn('id="panel-map"', html)
         self.assertRegex(html, r'data-leaflet-js="/static/vendor/leaflet/leaflet[.\w]*\.js"')
         self.assertRegex(html, r'src="/static/js/map[.\w]*\.js"')
-        for el_id in ("mp-full", "mp-full-close", "mp-full-btn", "mp-search-btn", "mp-q", "mp-mode", "mp-days"):   # ⛶ 全畫面與 🔍 搜尋
+        for el_id in ("mp-full", "mp-full-close", "mp-full-btn", "mp-search-btn", "mp-q", "mp-mode", "mp-days", "mp-chain", "mp-ctrl"):   # ⛶ 全畫面與 🔍 搜尋
             self.assertIn(f'id="{el_id}"', html)
         res = self.client.post("/api/prefs/", json.dumps({"hidden_tabs": []}), content_type="application/json")
         self.assertNotIn("map", res.json()["hidden_tabs"])

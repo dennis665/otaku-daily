@@ -54,6 +54,8 @@
   let moviesLoading = null;
   let day = '';            // 電影模式選的日期 YYYY-MM-DD
   let film = '';           // 電影模式選的片（film.key），空＝全部
+  let chain = '';          // 電影模式選的影城：''＝全部、'秀泰'、'威秀'
+  let hintEl = null;       // 縮小時地圖上方的提示
   const markers = new Map();   // 座標 key → L.marker
 
   const keyOf = (e) => `${e.lat},${e.lng}`;
@@ -146,6 +148,7 @@
     ['士林', 25.0930, 121.5260, '台北市'], ['內湖', 25.0810, 121.5700, '台北市'], ['南港', 25.0540, 121.6100, '台北市'],
     ['民權建國', 25.0620, 121.5370, '台北市'], ['板橋', 25.0135, 121.4660, '新北市'], ['新莊', 25.0600, 121.4500, '新北市'],
     ['三重', 25.0620, 121.4880, '新北市'], ['林口', 25.0710, 121.3620, '新北市'], ['新店', 24.9780, 121.5420, '新北市'],
+    ['土城', 24.9790, 121.4450, '新北市'], ['樹林', 24.9955, 121.4285, '新北市'], ['中和', 25.0040, 121.4800, '新北市'],
     ['基隆', 25.1300, 121.7400, '基隆市'],
   ];
   function cityOfText(place) {
@@ -158,7 +161,7 @@
     let bestD = 3000;
     AREAS.forEach(([name, lat, lng, city]) => { const d = distance(g, { lat, lng }); if (d < bestD) { bestD = d; best = { name, city }; } });
     if (best) return best;
-    const city = cityOfText(g.items[0].place);
+    const city = g.items ? cityOfText(g.items[0].place) : '其他';
     return { name: city, city };
   }
 
@@ -244,6 +247,7 @@
     markers.clear();
     const detail = map.getZoom() >= DETAIL_ZOOM;
     panel.classList.toggle('mp-zoomed-out', !detail && gs.length > 0);
+    if (hintEl) hintEl.textContent = '🔍 放大地圖或點圓圈，才會顯示各地點';
     if (detail) {
       gs.forEach((g) => {
         const m = window.L.marker([g.lat, g.lng], { icon: pinIcon(g.items), title: g.items.map((e) => e.name).join('、') });
@@ -379,9 +383,9 @@
         }).addTo(map);
         layer = L.layerGroup().addTo(map);
         // 縮放層級改變時重畫：縮小＝區域圓圈、放大＝各地點大頭針
-        map.on('zoomend', () => { if (mode === 'events') drawMarkers(false); });
-        const hint = el('p', 'mp-hint', '🔍 放大地圖或點圓圈，才會顯示各地點');
-        box.parentElement.append(hint);
+        map.on('zoomend', () => drawMarkers(false));
+        hintEl = el('p', 'mp-hint', '');
+        box.parentElement.append(hintEl);
         let saved = 'events';
         try { saved = localStorage.getItem(MODE_KEY) || 'events'; } catch { /* 無痕模式 */ }
         if (saved === 'movies') setMode('movies'); else render(true);
@@ -423,6 +427,10 @@
   const theaterOf = (id) => movies.theaters.find((t) => t.id === id);
   const filmMatches = (f, q) => q.split(/\s+/).every((w) => norm([f.name, f.alt, f.event].join(' ')).includes(w));
   const shownFilms = () => movies.films.filter((f) => (!film || f.key === film) && (!query || film || filmMatches(f, query)));
+  // 影城篩選（全部／秀泰／威秀）：只看選的那家連鎖的影城與場次
+  const chainOk = (id) => !chain || (theaterOf(id) || {}).chain === chain;
+  const sess = (f) => upcoming(f.sessions).filter((x) => chainOk(x.th));
+  const shownTheaters = () => movies.theaters.filter((t) => !chain || t.chain === chain);
 
   // 同一個版本（一般／IMAX／4DX…＋語言＋特別場）的場次合成一行：「4DX・日語　14:30 16:50」
   function formatRows(ss) {
@@ -493,30 +501,122 @@
     return wrap;
   }
 
+  // 這家影城這天：選了片＝這部片的場次數；沒選＝有幾部動畫電影（films 給圓圈算不重複的片數）
+  function theaterInfo(t, fs) {
+    const info = { t, lat: t.lat, lng: t.lng, n: 0, films: new Set() };
+    if (!t.hasTimes) return info;
+    fs.forEach((f) => {
+      const k = upcoming(f.sessions).filter((x) => x.th === t.id && x.at.startsWith(day)).length;
+      if (k) { info.films.add(f.key); info.n += film ? k : 1; }
+    });
+    return info;
+  }
+
+  // 影城也依縮放合成圓圈：縮放 ≤ CITY_ZOOM 依縣市，其他時候畫面上相距不到 MERGE_PX 的影城合併（名稱用區域）
+  function theaterClusters(list) {
+    const z = map.getZoom();
+    const byCity = z <= CITY_ZOOM;
+    const buckets = new Map();
+    list.forEach((it) => {
+      const a = areaOf(it);
+      const key = byCity ? a.city : it.t.id;
+      if (!buckets.has(key)) buckets.set(key, { names: [byCity ? a.city : a.name], venues: [] });
+      buckets.get(key).venues.push(it);
+    });
+    const out = [];
+    [...buckets.values()]
+      .map((b) => ({ ...b, p: map.project([avg(b.venues, 'lat'), avg(b.venues, 'lng')], z) }))
+      .sort((a, b) => b.venues.length - a.venues.length)
+      .forEach((b) => {
+        const hit = out.find((c) => c.p.distanceTo(b.p) < MERGE_PX);
+        if (!hit) { out.push(b); return; }
+        hit.names.push(...b.names);
+        hit.venues.push(...b.venues);
+        hit.p = map.project([avg(hit.venues, 'lat'), avg(hit.venues, 'lng')], z);
+      });
+    return out.map((c) => {
+      const ll = map.unproject(c.p, z);
+      const names = [...new Set(c.names)];
+      const name = names.length > 2 ? `${names.slice(0, 2).join('、')}等` : names.join('、');
+      const n = film ? c.venues.reduce((s2, v) => s2 + v.n, 0) : new Set(c.venues.flatMap((v) => [...v.films])).size;
+      return { lat: ll.lat, lng: ll.lng, venues: c.venues, name, n };
+    });
+  }
+
+  function theaterClusterIcon(c) {
+    const size = c.venues.length >= 5 ? 54 : c.venues.length >= 3 ? 48 : 42;
+    const html = `<span class="mp-cl-in" style="width:${size}px;height:${size}px">${c.n}</span><em>${c.name}・${c.venues.length} 家</em>`;
+    return window.L.divIcon({ className: `mp-cl mv${c.n ? '' : ' dim'}`, html, iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2] });
+  }
+
+  function theaterClusterPopup(c) {
+    const wrap = el('div', 'mp-pop mp-sum');
+    wrap.append(el('strong', 'mp-pop-name', `🎬 ${c.name}`), el('p', 'mv-day', `📅 ${dayLabel(day)}`));
+    const ul = el('ul', 'mp-sum-list mv-cl-list');
+    c.venues.slice().sort((a, b) => b.n - a.n).forEach((v) => {
+      const li = el('li');
+      const b = el('button', 'mv-cl-th', `${isVs(v.t) ? '🔴' : '🟠'} ${v.t.name}`);
+      b.type = 'button';
+      b.addEventListener('click', () => focusTheater(v.t));
+      li.append(b, el('b', null, !v.t.hasTimes ? '讀不到' : film ? `${v.n} 場` : `${v.n} 部`));
+      ul.append(li);
+    });
+    wrap.append(ul);
+    const fn = film ? `${c.n} 場` : `${c.n} 部動畫電影`;
+    wrap.append(el('p', 'mp-sum-total', `共 ${c.venues.length} 家影城・${fn}${me ? `・距離你約 ${distText(distance(me, c))}` : ''}`));
+    const go = el('button', 'act mp-sum-go', '🔍 放大看影城');
+    go.type = 'button';
+    go.addEventListener('click', () => {
+      map.closePopup();
+      map.fitBounds(c.venues.map((v) => [v.lat, v.lng]), { padding: [50, 50], maxZoom: 16 });
+    });
+    wrap.append(go);
+    return wrap;
+  }
+
+  // 移到某家影城並打開它的視窗（放大到不會跟旁邊影城合成圓圈）
+  function focusTheater(t) {
+    map.closePopup();
+    map.setView([t.lat, t.lng], Math.max(map.getZoom(), 16), { animate: false });
+    drawTheaters(false);
+    const m = markers.get(t.id);
+    if (m) m.openPopup();
+  }
+
   function drawTheaters(fit) {
+    const fs = movies ? shownFilms() : [];
+    const list = movies ? shownTheaters().map((t) => theaterInfo(t, fs)) : [];
+    // 先縮放再畫（縮放會觸發 zoomend 重畫一次，放在清除之前才不會畫兩份）
+    if (fit && list.length) {
+      // 選了片：只框有這部片的影城
+      const pts = list.filter((v) => !film || v.n || (fs[0] && sess(fs[0]).some((x) => x.th === v.t.id))).map((v) => [v.lat, v.lng]);
+      if (me && !film) pts.push([me.lat, me.lng]);
+      if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 14, animate: false });
+    }
+    let openKey = null;
+    markers.forEach((m, k) => { if (m.isPopupOpen()) openKey = k; });
     layer.clearLayers();
     markers.clear();
     panel.classList.remove('mp-zoomed-out');
     if (!movies) return;
-    const pts = [];
-    const fs = shownFilms();
-    movies.theaters.forEach((t) => {
-      // 數字：選了片＝這家這天的場次數；沒選＝這天有幾部動畫電影
-      let n = 0;
-      if (t.hasTimes) {
-        if (film) n = upcoming(fs[0] ? fs[0].sessions : []).filter((x) => x.th === t.id && x.at.startsWith(day)).length;
-        else n = fs.filter((f) => upcoming(f.sessions).some((x) => x.th === t.id && x.at.startsWith(day))).length;
+    const cs = theaterClusters(list);
+    const zoomedOut = cs.some((c) => c.venues.length > 1);
+    panel.classList.toggle('mp-zoomed-out', zoomedOut);
+    if (hintEl) hintEl.textContent = '🔍 放大地圖或點圓圈，才會顯示各影城';
+    cs.forEach((c) => {
+      if (c.venues.length === 1) {
+        const { t, n } = c.venues[0];
+        const m = window.L.marker([t.lat, t.lng], { icon: theaterIcon(t, n), title: t.name, zIndexOffset: n ? 100 : 0 });
+        m.bindPopup(() => theaterPopup(t), { maxWidth: 290, maxHeight: 340, autoPanPadding: [16, 16], autoPanPaddingTopLeft: [16, 60] });
+        m.addTo(layer);
+        markers.set(t.id, m);
+        return;
       }
-      const m = window.L.marker([t.lat, t.lng], { icon: theaterIcon(t, n), title: t.name, zIndexOffset: n ? 100 : 0 });
-      m.bindPopup(() => theaterPopup(t), { maxWidth: 290, maxHeight: 340, autoPanPadding: [16, 16], autoPanPaddingTopLeft: [16, 60] });
+      const m = window.L.marker([c.lat, c.lng], { icon: theaterClusterIcon(c), title: `${c.name}：${c.venues.length} 家影城`, zIndexOffset: c.n ? 100 : 0 });
+      m.bindPopup(() => theaterClusterPopup(c), { maxWidth: 260, autoPanPadding: [16, 16], autoPanPaddingTopLeft: [16, 60] });
       m.addTo(layer);
-      markers.set(t.id, m);
-      if (!film || n || (fs[0] && fs[0].sessions.some((x) => x.th === t.id))) pts.push([t.lat, t.lng]);
     });
-    if (fit && pts.length) {
-      if (me && !film) pts.push([me.lat, me.lng]);
-      map.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
-    }
+    if (openKey && markers.has(openKey)) markers.get(openKey).openPopup();
   }
 
   function drawDays() {
@@ -525,10 +625,10 @@
     for (let i = 0; i < (movies ? movies.days : 7); i += 1) { const d = new Date(); d.setDate(d.getDate() + i); keys.push(ymd(d)); }
     if (!keys.includes(day)) [day] = keys;
     keys.forEach((k) => {
-      const has = movies && movies.films.some((f) => upcoming(f.sessions).some((x) => x.at.startsWith(k)));
+      const has = movies && movies.films.some((f) => sess(f).some((x) => x.at.startsWith(k)));
       const b = el('button', `chip${k === day ? ' active' : ''}${has ? '' : ' none'}`, dayLabel(k));
       b.type = 'button';
-      b.addEventListener('click', () => { day = k; drawDays(); drawTheaters(false); map.closePopup(); });
+      b.addEventListener('click', () => { day = k; drawDays(); map.closePopup(); drawTheaters(false); });
       daysBox.append(b);
     });
   }
@@ -538,8 +638,8 @@
     if (key) { qInput.value = ''; query = ''; qClear.hidden = true; sugg.hidden = true; }
     // 選了片：日期跳到這部片最近有場次的那天
     const f = key && movies.films.find((x) => x.key === key);
-    const first = f && upcoming(f.sessions)[0];
-    if (first && !upcoming(f.sessions).some((x) => x.at.startsWith(day))) day = first.at.slice(0, 10);
+    const first = f && sess(f)[0];
+    if (first && !sess(f).some((x) => x.at.startsWith(day))) day = first.at.slice(0, 10);
     drawDays();
     map.closePopup();
     drawTheaters(true);
@@ -547,13 +647,13 @@
   }
 
   function drawFilmSugg() {
-    const hits = movies ? movies.films.filter((f) => filmMatches(f, query)) : [];
+    const hits = movies ? movies.films.filter((f) => filmMatches(f, query) && sess(f).length) : [];
     if (!hits.length) sugg.append(el('p', 'mp-sugg-empty', movies ? '找不到符合的動畫電影' : '場次資料還在讀取'));
     hits.slice(0, 6).forEach((f) => {
       const b = el('button', 'mp-sugg-item');
       b.type = 'button';
-      const n = new Set(upcoming(f.sessions).map((x) => x.th)).size;
-      b.append(el('span', 'mp-sugg-name', `🎬 ${f.name}`), el('span', 'mp-sugg-sub', `${n} 家影城・${upcoming(f.sessions).length} 場${f.event ? '・⭐ 活動表' : ''}`));
+      const n = new Set(sess(f).map((x) => x.th)).size;
+      b.append(el('span', 'mp-sugg-name', `🎬 ${f.name}`), el('span', 'mp-sugg-sub', `${n} 家影城・${sess(f).length} 場${f.event ? '・⭐ 活動表' : ''}`));
       b.addEventListener('pointerdown', (ev) => ev.preventDefault());
       b.addEventListener('click', () => { qInput.blur(); selectFilm(f.key); });
       sugg.append(b);
@@ -565,8 +665,8 @@
   function drawMovieList() {
     listBox.innerHTML = '';
     if (!movies) { listBox.append(el('p', 'empty', moviesLoading ? '讀取場次中…' : '場次資料暫時讀不到，請稍後再試')); return; }
-    const st = movies.theaters.filter((t) => !isVs(t) && t.hasTimes).length;
-    const vs = movies.theaters.filter((t) => isVs(t) && t.hasTimes).length;
+    const st = shownTheaters().filter((t) => !isVs(t) && t.hasTimes).length;
+    const vs = shownTheaters().filter((t) => isVs(t) && t.hasTimes).length;
     if (film) {
       const f = movies.films.find((x) => x.key === film);
       if (!f) { film = ''; drawMovieList(); return; }
@@ -584,17 +684,16 @@
       acts.append(filmLink(f));
       card.append(acts);
       listBox.append(card);
-      const ths = movies.theaters.filter((t) => t.hasTimes && upcoming(f.sessions).some((x) => x.th === t.id));
+      const ths = shownTheaters().filter((t) => t.hasTimes && sess(f).some((x) => x.th === t.id));
       if (me) ths.sort((a, b) => distance(me, a) - distance(me, b));
-      if (!ths.length) listBox.append(el('p', 'empty', '接下來幾天沒有這部片的場次'));
+      if (!ths.length) listBox.append(el('p', 'empty', `接下來幾天${chain ? `${chain}` : ''}沒有這部片的場次`));
       ths.forEach((t) => {
         const box = el('div', 'mv-th');
         const h = el('button', 'mv-th-name', `🎬 ${t.name}${me ? `・約 ${distText(distance(me, t))}` : ''}`);
         h.type = 'button';
         h.addEventListener('click', () => {
           if (full.hidden) box.ownerDocument.getElementById('mp-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
-          map.setView([t.lat, t.lng], Math.max(map.getZoom(), 14), { animate: false });
-          markers.get(t.id).openPopup();
+          focusTheater(t);
         });
         box.append(h);
         const byDay = new Map();
@@ -615,10 +714,12 @@
       return;
     }
     const fs = shownFilms();
-    listBox.append(el('p', 'mp-count', `${fs.length} 部動畫電影・秀泰 ${st} 家・威秀 ${vs} 家（${movies.fetched} 更新）`));
-    if (!fs.length) listBox.append(el('p', 'empty', query ? '找不到符合的動畫電影' : '接下來幾天沒有動畫電影場次'));
-    fs.forEach((f) => {
-      const ss = upcoming(f.sessions);
+    const shown = fs.filter((f) => sess(f).length);
+    const ths = [st && `秀泰 ${st} 家`, vs && `威秀 ${vs} 家`].filter(Boolean).join('・');
+    listBox.append(el('p', 'mp-count', `${shown.length} 部動畫電影${ths ? `・${ths}` : ''}（${movies.fetched} 更新）`));
+    if (!shown.length) listBox.append(el('p', 'empty', query ? '找不到符合的動畫電影' : '接下來幾天沒有動畫電影場次'));
+    shown.forEach((f) => {
+      const ss = sess(f);
       if (!ss.length) return;
       const b = el('button', 'mp-item mv-item');
       b.type = 'button';
@@ -658,6 +759,7 @@
     panel.classList.toggle('mp-movies', mode === 'movies');
     whenBox.hidden = mode === 'movies';
     daysBox.hidden = mode !== 'movies';
+    chainBox.hidden = mode !== 'movies';
     qInput.placeholder = mode === 'movies' ? '搜尋動畫電影片名' : '搜尋活動、作品、地點';
     qInput.value = '';
     query = '';
@@ -674,15 +776,33 @@
   }
   $('mp-mode').querySelectorAll('.mp-mode-btn').forEach((b) => b.addEventListener('click', () => { if (b.dataset.mode !== mode) setMode(b.dataset.mode); }));
 
+  // 影城篩選（全部／秀泰／威秀），記在這台手機
+  const chainBox = $('mp-chain');
+  const CHAIN_KEY = 'ukiyoMapChain';
+  function setChain(c) {
+    chain = ['秀泰', '威秀'].includes(c) ? c : '';
+    try { localStorage.setItem(CHAIN_KEY, chain); } catch { /* 無痕模式 */ }
+    chainBox.querySelectorAll('.chip').forEach((b) => b.classList.toggle('active', b.dataset.chain === chain));
+    if (!map || !movies || mode !== 'movies') return;
+    map.closePopup();
+    drawDays();
+    drawTheaters(true);
+    drawMovieList();
+  }
+  chainBox.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => setChain(b.dataset.chain)));
+  try { setChain(localStorage.getItem(CHAIN_KEY) || ''); } catch { /* 無痕模式 */ }
+
   // ---------- ⛶ 全畫面 ----------
   // 把地圖外框（#mp-wrap）搬進全畫面圖層 #mp-full，關掉時搬回原位；返回鍵會先關這層（backclose.js 的 SEL）
   const full = $('mp-full');
   const home = $('mp-home');
   const wrap = $('mp-wrap');
+  const ctrl = $('mp-ctrl');
   const fullBtn = $('mp-full-btn');
+  // 全畫面時上方控制列（活動／電影切換、時間、日期、影城）也一起搬過去
   function setFull(on) {
     if (on === !full.hidden) return;
-    if (on) full.append(wrap); else home.append(wrap);
+    if (on) full.append(ctrl, wrap); else { home.before(ctrl); home.append(wrap); }
     full.hidden = !on;
     document.body.classList.toggle('mp-full-open', on);
     fullBtn.textContent = on ? '✕' : '⛶';
