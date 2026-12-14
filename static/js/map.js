@@ -119,18 +119,135 @@
     return wrap;
   }
 
+  // ---------- 縮小時：地點依「縣市」或「區域」合成圓圈 ----------
+  // 縮放 ≤ CITY_ZOOM：依縣市（台北市／新北市／基隆市）；到 DETAIL_ZOOM 之前：依區域（西門、信義…，離區域中心 3 公里內）；
+  // DETAIL_ZOOM（約街道層級）以上才顯示各地點的大頭針。圓圈顯示總數＋名稱，點了看「各類型幾個、共幾筆」並可一鍵放大
+  const DETAIL_ZOOM = 15;
+  const CITY_ZOOM = 11;
+  const MERGE_PX = 46;   // 區域圓圈在畫面上太近（會疊在一起）時合併
+  const AREAS = [
+    ['西門', 25.0421, 121.5070, '台北市'], ['台北車站', 25.0478, 121.5165, '台北市'], ['中山', 25.0530, 121.5210, '台北市'],
+    ['華山・三創', 25.0448, 121.5300, '台北市'], ['東區', 25.0420, 121.5480, '台北市'], ['信義', 25.0355, 121.5645, '台北市'],
+    ['松菸', 25.0437, 121.5605, '台北市'], ['公館', 25.0140, 121.5340, '台北市'], ['圓山', 25.0700, 121.5200, '台北市'],
+    ['士林', 25.0930, 121.5260, '台北市'], ['內湖', 25.0810, 121.5700, '台北市'], ['南港', 25.0540, 121.6100, '台北市'],
+    ['民權建國', 25.0620, 121.5370, '台北市'], ['板橋', 25.0135, 121.4660, '新北市'], ['新莊', 25.0600, 121.4500, '新北市'],
+    ['三重', 25.0620, 121.4880, '新北市'], ['林口', 25.0710, 121.3620, '新北市'], ['新店', 24.9780, 121.5420, '新北市'],
+    ['基隆', 25.1300, 121.7400, '基隆市'],
+  ];
+  function cityOfText(place) {
+    const m = (place || '').match(/(台北市|臺北市|新北市|基隆市)/);
+    return m ? m[1].replace('臺', '台') : '其他';
+  }
+  // 地點群組（同座標）屬於哪個區域：最近的區域中心（3 公里內），沒有就用縣市名稱
+  function areaOf(g) {
+    let best = null;
+    let bestD = 3000;
+    AREAS.forEach(([name, lat, lng, city]) => { const d = distance(g, { lat, lng }); if (d < bestD) { bestD = d; best = { name, city }; } });
+    if (best) return best;
+    const city = cityOfText(g.items[0].place);
+    return { name: city, city };
+  }
+
+  function clusters(gs) {
+    const z = map.getZoom();
+    const byCity = z <= CITY_ZOOM;
+    const buckets = new Map();
+    gs.forEach((g) => {
+      const a = areaOf(g);
+      const key = byCity ? a.city : a.name;
+      if (!buckets.has(key)) buckets.set(key, { names: [key], venues: [] });
+      buckets.get(key).venues.push(g);
+    });
+    // 每個圓圈放在所屬地點的平均位置；畫面上疊在一起的再合併（名稱用「、」接起來，最多列 2 個）
+    const out = [];
+    [...buckets.values()]
+      .map((b) => ({ ...b, n: b.venues.reduce((s, v) => s + v.items.length, 0), p: map.project([avg(b.venues, 'lat'), avg(b.venues, 'lng')], z) }))
+      .sort((a, b) => b.n - a.n)
+      .forEach((b) => {
+        const hit = out.find((c) => c.p.distanceTo(b.p) < MERGE_PX);
+        if (!hit) { out.push(b); return; }
+        hit.names.push(...b.names);
+        hit.venues.push(...b.venues);
+        hit.p = map.project([avg(hit.venues, 'lat'), avg(hit.venues, 'lng')], z);
+      });
+    return out.map((c) => {
+      const items = c.venues.flatMap((v) => v.items);
+      const ll = map.unproject(c.p, z);
+      const name = c.names.length > 2 ? `${c.names.slice(0, 2).join('、')}等` : c.names.join('、');
+      return { lat: ll.lat, lng: ll.lng, venues: c.venues, items, name };
+    });
+  }
+  function avg(list, k) { return list.reduce((s, v) => s + v[k], 0) / list.length; }
+
+  function clusterIcon(c) {
+    const n = c.items.length;
+    const size = n >= 20 ? 58 : n >= 8 ? 50 : 42;
+    const now = c.items.some((e) => e.status.key === 'now');
+    const html = `<span class="mp-cl-in" style="width:${size}px;height:${size}px">${n}</span><em>${c.name}</em>`;
+    return window.L.divIcon({ className: `mp-cl${now ? ' now' : ''}`, html, iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2] });
+  }
+
+  function zoomInto(c) {
+    map.closePopup();
+    if (c.venues.length === 1) map.setView([c.venues[0].lat, c.venues[0].lng], DETAIL_ZOOM + 1);
+    else map.fitBounds(c.venues.map((v) => [v.lat, v.lng]), { padding: [40, 40], maxZoom: DETAIL_ZOOM + 1 });
+    // fitBounds 算出來還不夠大時，至少放大到顯示各地點的層級
+    map.once('zoomend', () => { if (map.getZoom() < DETAIL_ZOOM) map.setZoom(DETAIL_ZOOM); });
+  }
+
+  function clusterPopup(c) {
+    const U = window.UkiyoEvents;
+    const wrap = el('div', 'mp-pop mp-sum');
+    wrap.append(el('strong', 'mp-pop-name', `📍 ${c.name}`));
+    const counts = new Map();
+    c.items.forEach((e) => counts.set(e.type || '活動', (counts.get(e.type || '活動') || 0) + 1));
+    const ul = el('ul', 'mp-sum-list');
+    [...counts.entries()].sort((a, b) => b[1] - a[1]).forEach(([t, n]) => {
+      const li = el('li');
+      li.append(el('span', null, `${U.TYPE_EMOJI[t] || '🎪'} ${t}`), el('b', null, `${n} 個`));
+      ul.append(li);
+    });
+    wrap.append(ul);
+    const nowN = c.items.filter((e) => e.status.key === 'now').length;
+    const total = el('p', 'mp-sum-total', `共 ${c.items.length} 筆・${c.venues.length} 個地點`);
+    wrap.append(total, el('p', 'mp-pop-line', `進行中 ${nowN}・即將開始 ${c.items.length - nowN}${me ? `・距離你約 ${distText(distance(me, c))}` : ''}`));
+    const go = el('button', 'act mp-sum-go', '🔍 放大看地點');
+    go.type = 'button';
+    go.addEventListener('click', () => zoomInto(c));
+    wrap.append(go);
+    return wrap;
+  }
+
   function drawMarkers(fit) {
     if (!map) return;
+    const gs = groups(filtered());
+    if (fit) fitAll(gs);   // fitBounds 會動畫縮放，縮放結束（zoomend）再依新的層級重畫一次
     layer.clearLayers();
     markers.clear();
-    const gs = groups(filtered());
-    gs.forEach((g) => {
-      const m = window.L.marker([g.lat, g.lng], { icon: pinIcon(g.items), title: g.items.map((e) => e.name).join('、') });
-      m.bindPopup(() => popup(g), { maxWidth: 280, maxHeight: 300, autoPanPadding: [16, 16] });
+    const detail = map.getZoom() >= DETAIL_ZOOM;
+    panel.classList.toggle('mp-zoomed-out', !detail && gs.length > 0);
+    if (detail) {
+      gs.forEach((g) => {
+        const m = window.L.marker([g.lat, g.lng], { icon: pinIcon(g.items), title: g.items.map((e) => e.name).join('、') });
+        m.bindPopup(() => popup(g), { maxWidth: 280, maxHeight: 300, autoPanPadding: [16, 16] });
+        m.addTo(layer);
+        markers.set(`${g.lat},${g.lng}`, m);
+      });
+      return;
+    }
+    clusters(gs).forEach((c) => {
+      // 只有一個地點、而且只有一筆：直接畫大頭針（點了就看活動），不用多一層圓圈
+      if (c.venues.length === 1 && c.items.length === 1) {
+        const g = c.venues[0];
+        const m = window.L.marker([g.lat, g.lng], { icon: pinIcon(g.items), title: g.items[0].name });
+        m.bindPopup(() => popup(g), { maxWidth: 280, maxHeight: 300, autoPanPadding: [16, 16] });
+        m.addTo(layer);
+        return;
+      }
+      const m = window.L.marker([c.lat, c.lng], { icon: clusterIcon(c), title: `${c.name}：${c.items.length} 筆活動` });
+      m.bindPopup(() => clusterPopup(c), { maxWidth: 240, autoPanPadding: [16, 16] });
       m.addTo(layer);
-      markers.set(`${g.lat},${g.lng}`, m);
     });
-    if (fit) fitAll(gs);
   }
 
   function fitAll(gs) {
@@ -161,12 +278,12 @@
       if (me) top.append(el('span', 'mp-item-dist', distText(e.dist)));
       b.append(top, el('span', 'mp-item-sub', `${e.status.text}・${U.dateText(e)}・${e.place}`));
       b.addEventListener('click', () => {
-        const m = markers.get(keyOf(e));
-        if (!m) return;
         box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        // 先不帶動畫移過去再開視窗，Leaflet 才會把整個彈出視窗平移進地圖範圍
-        map.setView([e.lat, e.lng], Math.max(map.getZoom(), 16), { animate: false });
-        m.openPopup();
+        // 先不帶動畫移過去（放大到顯示各地點的層級）、畫好大頭針再開視窗，Leaflet 才會把整個彈出視窗平移進地圖範圍
+        map.setView([e.lat, e.lng], Math.max(map.getZoom(), DETAIL_ZOOM + 1), { animate: false });
+        drawMarkers(false);
+        const pin = markers.get(keyOf(e));
+        if (pin) pin.openPopup();
       });
       listBox.append(b);
     });
@@ -233,6 +350,10 @@
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
         }).addTo(map);
         layer = L.layerGroup().addTo(map);
+        // 縮放層級改變時重畫：縮小＝區域圓圈、放大＝各地點大頭針
+        map.on('zoomend', () => drawMarkers(false));
+        const hint = el('p', 'mp-hint', '🔍 放大地圖或點圓圈，才會顯示各地點');
+        box.parentElement.append(hint);
         render(true);
         U.onChange((list2) => { events = list2; render(false); });
         if (!events.some(hasCoord)) say('活動還沒有座標資料，之後試算表補上就會出現。');

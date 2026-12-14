@@ -833,3 +833,17 @@ body.sheet-open:not(.sub-open) .mini, body:has(#g-stage:not([hidden])) .mini, bo
 .mp-pop-acts .act { font-size: .78rem; text-decoration: none; }
 .leaflet-container .mp-pop-acts a.act { color: var(--text); }
 .mp-pop-src { margin-left: auto; font-size: .78rem; }
+/* 縮小時的區域圓圈：數字＝活動數，下面小字＝區域名稱 */
+.mp-cl { background: none; border: 0; }
+.mp-cl-in { display: grid; place-items: center; border-radius: 50%; background: rgba(94, 231, 255, .9); color: #10203a; font-weight: 800; font-size: 15px; border: 3px solid #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, .4); }
+.mp-cl.now .mp-cl-in { background: rgba(255, 111, 174, .92); color: #fff; }
+.mp-cl em { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 3px; white-space: nowrap; font-style: normal; font-size: 11px; font-weight: 700; color: #fff; background: rgba(20, 18, 43, .82); padding: 1px 7px; border-radius: 99px; }
+.mp-hint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 500; margin: 0; padding: 4px 12px; border-radius: 99px; background: rgba(20, 18, 43, .85); color: var(--text); font-size: .76rem; white-space: nowrap; pointer-events: none; display: none; }
+.mp-zoomed-out .mp-hint { display: block; }
+.mp-sum-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mp-sum-list li { display: flex; justify-content: space-between; gap: 12px; }
+.mp-sum-list b { color: var(--cyan); }
+.mp-sum-total { margin: 0; font-weight: 700; border-top: 1px dashed var(--line); padding-top: 6px; }
+.mp-sum .mp-pop-line { margin: 0; }
+.mp-sum-go { justify-self: start; }
+.mp-pop.mp-sum { gap: 6px; }
