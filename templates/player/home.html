@@ -298,11 +298,29 @@
     <button class="chip" data-when="weekend" type="button">這個週末</button>
     <button class="chip" data-when="soon" type="button">即將開始</button>
   </div>
-  <div class="mp-wrap">
-    <div class="mp-map" id="mp-map" aria-label="活動地圖"></div>
-    <button class="mp-locate" id="mp-locate" type="button" aria-label="顯示我的位置">📍 我的位置</button>
+  <div class="mp-home" id="mp-home">
+    <div class="mp-wrap" id="mp-wrap">
+      <div class="mp-map" id="mp-map" aria-label="活動地圖"></div>
+      {# 🔍 搜尋框（按右上 🔍 開關，記在這台手機）：比對活動名稱、作品、地點、類型，地圖與清單跟著篩選 #}
+      <div class="mp-search" id="mp-search" hidden>
+        <div class="mp-search-box">
+          <input id="mp-q" type="search" placeholder="搜尋活動、作品、地點" autocomplete="off" enterkeyhint="search" aria-label="搜尋地圖上的活動">
+          <button class="mp-q-clear" id="mp-q-clear" type="button" aria-label="清除搜尋" hidden>✕</button>
+        </div>
+        <div class="mp-sugg" id="mp-sugg" hidden></div>
+      </div>
+      <div class="mp-tools">
+        <button class="mp-tool" id="mp-full-btn" type="button" aria-label="全畫面地圖" title="全畫面">⛶</button>
+        <button class="mp-tool" id="mp-search-btn" type="button" aria-label="搜尋活動" title="搜尋" aria-pressed="false">🔍</button>
+      </div>
+      <button class="mp-locate" id="mp-locate" type="button" aria-label="顯示我的位置">📍 我的位置</button>
+    </div>
   </div>
   <p class="mp-msg" id="mp-msg" role="status"></p>
+  {# 全畫面地圖：把上面的 #mp-wrap 搬進來（返回鍵會先關掉這層，backclose.js） #}
+  <div class="mp-full" id="mp-full" hidden>
+    <button class="mp-full-close" id="mp-full-close" type="button" aria-label="關閉全畫面">✕</button>
+  </div>
   <div class="mp-list" id="mp-list"></div>
 </section>
 

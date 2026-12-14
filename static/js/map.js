@@ -48,6 +48,7 @@
   let events = [];
   let when = 'all';
   let me = null;           // { lat, lng, acc }
+  let query = '';          // 🔍 搜尋文字（小寫、去頭尾空白）
   const markers = new Map();   // 座標 key → L.marker
 
   const keyOf = (e) => `${e.lat},${e.lng}`;
@@ -67,11 +68,19 @@
   function filtered() {
     const U = window.UkiyoEvents;
     return events.filter((e) => {
+      if (query && !matches(e, query)) return false;
       if (when === 'now') return e.status.key === 'now';
       if (when === 'soon') return e.status.key === 'soon';
       if (when === 'weekend') return U.weekend.some((d) => U.activeOn(e, d));
       return true;
     });
+  }
+
+  // 搜尋：活動名稱、作品、地點、類型、摘要；空白隔開的每個字都要符合
+  const norm = (t) => (t || '').toLowerCase().replace(/臺/g, '台');
+  function matches(e, q) {
+    const hay = norm([e.name, e.ip, e.place, e.type, e.summary].join(' '));
+    return q.split(/\s+/).every((w) => hay.includes(w));
   }
 
   // 同一個場地（座標相同）的活動合成一個標記
@@ -222,6 +231,9 @@
     if (!map) return;
     const gs = groups(filtered());
     if (fit) fitAll(gs);   // fitBounds 會動畫縮放，縮放結束（zoomend）再依新的層級重畫一次
+    // 重畫前記下開著視窗的大頭針（例如剛從搜尋或清單打開、前一次縮放動畫才結束又重畫），畫好再打開
+    let openKey = null;
+    markers.forEach((m, k) => { if (m.isPopupOpen()) openKey = k; });
     layer.clearLayers();
     markers.clear();
     const detail = map.getZoom() >= DETAIL_ZOOM;
@@ -233,6 +245,7 @@
         m.addTo(layer);
         markers.set(`${g.lat},${g.lng}`, m);
       });
+      if (openKey && markers.has(openKey)) markers.get(openKey).openPopup();
       return;
     }
     clusters(gs).forEach((c) => {
@@ -278,16 +291,24 @@
       if (me) top.append(el('span', 'mp-item-dist', distText(e.dist)));
       b.append(top, el('span', 'mp-item-sub', `${e.status.text}・${U.dateText(e)}・${e.place}`));
       b.addEventListener('click', () => {
+        if (!full.hidden) { focusEvent(e); return; }
         box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        // 先不帶動畫移過去（放大到顯示各地點的層級）、畫好大頭針再開視窗，Leaflet 才會把整個彈出視窗平移進地圖範圍
-        map.setView([e.lat, e.lng], Math.max(map.getZoom(), DETAIL_ZOOM + 1), { animate: false });
-        drawMarkers(false);
-        const pin = markers.get(keyOf(e));
-        if (pin) pin.openPopup();
+        focusEvent(e);
       });
       listBox.append(b);
     });
     if (noPos) listBox.append(el('p', 'mp-note', `另有 ${noPos} 筆沒有明確地點（例如全台戲院上映的電影、地點待公布），請到 🎪 活動分頁查看。`));
+  }
+
+  // 移到某個活動並打開它的視窗：先不帶動畫移過去（放大到顯示各地點的層級）、畫好大頭針再開，
+  // Leaflet 才會把整個彈出視窗平移進地圖範圍
+  function focusEvent(e) {
+    // 上一個縮放動畫（例如搜尋後地圖縮放到結果）還沒播完：等它結束再移，否則動畫結束時會把視窗關掉
+    if (map._animatingZoom) { map.once('zoomend', () => focusEvent(e)); return; }
+    map.setView([e.lat, e.lng], Math.max(map.getZoom(), DETAIL_ZOOM + 1), { animate: false });
+    drawMarkers(false);
+    const pin = markers.get(keyOf(e));
+    if (pin) pin.openPopup();
   }
 
   function render(fit) {
@@ -375,6 +396,93 @@
   }
   tab.addEventListener('click', onShow);
   if (tab.classList.contains('active')) onShow();
+
+  // ---------- ⛶ 全畫面 ----------
+  // 把地圖外框（#mp-wrap）搬進全畫面圖層 #mp-full，關掉時搬回原位；返回鍵會先關這層（backclose.js 的 SEL）
+  const full = $('mp-full');
+  const home = $('mp-home');
+  const wrap = $('mp-wrap');
+  const fullBtn = $('mp-full-btn');
+  function setFull(on) {
+    if (on === !full.hidden) return;
+    if (on) full.append(wrap); else home.append(wrap);
+    full.hidden = !on;
+    document.body.classList.toggle('mp-full-open', on);
+    fullBtn.textContent = on ? '✕' : '⛶';
+    fullBtn.setAttribute('aria-label', on ? '離開全畫面' : '全畫面地圖');
+    fullBtn.title = on ? '離開全畫面' : '全畫面';
+    if (map) requestAnimationFrame(() => map.invalidateSize());
+  }
+  fullBtn.addEventListener('click', () => setFull(full.hidden));
+  $('mp-full-close').addEventListener('click', () => setFull(false));
+  // 切到別的分頁時離開全畫面
+  document.querySelectorAll('.tab').forEach((t) => { if (t !== tab) t.addEventListener('click', () => setFull(false)); });
+
+  // ---------- 🔍 搜尋框（開關記在這台手機） ----------
+  const searchBox = $('mp-search');
+  const searchBtn = $('mp-search-btn');
+  const qInput = $('mp-q');
+  const qClear = $('mp-q-clear');
+  const sugg = $('mp-sugg');
+  const SEARCH_KEY = 'ukiyoMapSearch';
+  function setSearch(on, focus) {
+    searchBox.hidden = !on;
+    searchBtn.classList.toggle('on', on);
+    searchBtn.setAttribute('aria-pressed', String(on));
+    try { localStorage.setItem(SEARCH_KEY, on ? '1' : '0'); } catch { /* 無痕模式 */ }
+    if (on && focus) qInput.focus();
+    if (!on && query) { qInput.value = ''; applyQuery(); }
+  }
+  searchBtn.addEventListener('click', () => setSearch(searchBox.hidden, true));
+  try { if (localStorage.getItem(SEARCH_KEY) === '1') setSearch(true, false); } catch { /* 無痕模式 */ }
+
+  // 建議清單：最多 6 筆，點了移到那個活動；沒座標的也列出來但標「地點未定」
+  function drawSugg() {
+    sugg.innerHTML = '';
+    if (!query || document.activeElement !== qInput) { sugg.hidden = true; return; }
+    const U = window.UkiyoEvents;
+    const all = events.filter((e) => matches(e, query));
+    const hits = all.filter(hasCoord);
+    if (!all.length) sugg.append(el('p', 'mp-sugg-empty', '找不到符合的活動'));
+    hits.slice(0, 6).forEach((e) => {
+      const b = el('button', 'mp-sugg-item');
+      b.type = 'button';
+      b.append(el('span', 'mp-sugg-name', `${U.TYPE_EMOJI[e.type] || '🎪'} ${e.name}`), el('span', 'mp-sugg-sub', `${e.status.text}・${e.place}`));
+      // pointerdown 先擋掉，輸入框才不會在點下去時失焦把清單收起來
+      b.addEventListener('pointerdown', (ev) => ev.preventDefault());
+      b.addEventListener('click', () => { qInput.blur(); sugg.hidden = true; focusEvent(e); });
+      sugg.append(b);
+    });
+    const more = hits.length - 6;
+    const noPos = all.length - hits.length;
+    if (more > 0 || noPos > 0) {
+      sugg.append(el('p', 'mp-sugg-empty', [more > 0 ? `還有 ${more} 筆在地圖上` : '', noPos > 0 ? `${noPos} 筆沒有地點` : ''].filter(Boolean).join('・')));
+    }
+    sugg.hidden = false;
+  }
+  let qTimer = 0;
+  function applyQuery() {
+    query = norm(qInput.value.trim());
+    qClear.hidden = !qInput.value;
+    drawSugg();
+    if (!map) return;
+    render(true);   // 地圖縮放到符合的活動（清空時回到全部）
+    if (query && !filtered().some(hasCoord)) say('地圖上沒有符合搜尋的活動。', true);
+    else if (msg.classList.contains('warn') && msg.textContent.startsWith('地圖上沒有符合')) say('');
+  }
+  qInput.addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(applyQuery, 250); });
+  qInput.addEventListener('focus', drawSugg);
+  qInput.addEventListener('blur', () => { sugg.hidden = true; });
+  qInput.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(qTimer); applyQuery(); qInput.blur(); }
+    if (ev.key === 'Escape') qInput.blur();
+  });
+  qClear.addEventListener('click', () => { qInput.value = ''; applyQuery(); qInput.focus(); });
+  // 地圖上的點擊、拖曳不要穿過搜尋框
+  ['mp-search', 'mp-full-btn', 'mp-search-btn'].forEach((id) => {
+    const n = $(id);
+    ['click', 'dblclick', 'pointerdown', 'wheel', 'touchstart'].forEach((t) => n.addEventListener(t, (ev) => ev.stopPropagation(), { passive: true }));
+  });
 
   // 時間篩選
   $('mp-when').querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => {
