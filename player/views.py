@@ -118,6 +118,15 @@ def city3d(request):
 
 
 @login_required
+def tactics(request):
+    """⚔️ 晴音 Tactics：預告戰術的玩法原型（static/tactics/，原始專案在 fun/Ukiyo看板娘_晴音/Live2D/像素版/prototype/）
+    只在測試站開放；正式站一律 404（就算 staging 合併到 main 也不會出現在正式站）"""
+    if settings.APP_ENV != "staging":
+        raise Http404
+    return render(request, "player/tactics.html")
+
+
+@login_required
 def video_tool(request):
     """🎬 影片剪輯：剪片段、排順序、合併輸出，全部在手機瀏覽器裡處理（static/js/videotool.js），伺服器不收影片"""
     return render(request, "player/video_tool.html")

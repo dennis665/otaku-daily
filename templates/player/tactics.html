@@ -1,0 +1,49 @@
+{% load static %}<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#252833">
+  <meta name="robots" content="noindex">
+  <title>晴音 Tactics（測試）｜Ukiyo</title>
+  <link rel="icon" type="image/png" sizes="48x48" href="{% static 'icons/favicon-48.png' %}">
+  <link rel="stylesheet" href="{% static 'tactics/tactics.css' %}">
+</head>
+<body>
+{# ⚔️ 晴音 Tactics：測試站限定的玩法原型（player.views.tactics 在正式站回 404），獨立頁、不套 base.html #}
+<header>
+  <div class="hrow">
+    <a class="back" href="{% url 'player:home' %}?tab=works">← AI創作</a>
+    <h1>⚔️ 晴音 Tactics</h1>
+    <span class="pill">🧪 測試</span>
+    <span class="spacer"></span>
+    <button class="small" id="bHelp">說明</button>
+    <button class="small" id="bSpeed">演出 1×</button>
+    <button class="small" id="bShake">震動 開</button>
+  </div>
+  <div class="hrow">
+    <span class="pill" id="hBattle">—</span>
+    <span class="pill" id="hTurn">—</span>
+    <span class="res" id="hRes"></span>
+  </div>
+</header>
+<main>
+  <div id="boardWrap"><div id="board"></div></div>
+  <aside>
+    <div class="card" id="selCard"></div>
+    <div class="card"><h3>本回合計畫</h3><div class="plan" id="plan"></div><div id="order" style="margin-top:6px"></div></div>
+    <div class="card pv"><h3>預測結果（照目前計畫）</h3><div id="preview"></div></div>
+    <div class="card"><h3>戰鬥紀錄</h3><div id="log"></div></div>
+  </aside>
+</main>
+<div class="execbar">
+  <button id="bUndo" disabled title="回到本回合開頭，每場 1 次">↺ 重來（1）</button>
+  <button id="bExec" class="primary">▶ 執行回合</button>
+</div>
+<div id="overlay"><div class="box" id="ovBox"></div></div>
+<div id="cutin"><div class="dim"></div><div class="band"><img src="{% static 'tactics/harune.webp' %}" alt=""><div class="ttl">終幕・晴天協奏</div><div class="sub">晴音 — 共鳴爆發</div></div></div>
+<script src="{% static 'js/subframe.js' %}"></script>
+<script src="{% static 'tactics/core.js' %}"></script>
+<script src="{% static 'tactics/game.js' %}"></script>
+</body>
+</html>

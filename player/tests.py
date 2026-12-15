@@ -503,3 +503,27 @@ class AnimeMoviesTests(TestCase):
             res = self.client.get("/api/movies/")
         movies._retry_at = 0.0
         self.assertEqual(res.status_code, 503)
+
+
+class TacticsStagingOnlyTests(TestCase):
+    """⚔️ 晴音 Tactics 只在測試站開放：正式站的網址回 404、AI 創作分頁不顯示入口"""
+
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_user("tac", password="pw-123456"))
+
+    @override_settings(APP_ENV="production")
+    def test_hidden_on_production(self):
+        self.assertEqual(self.client.get("/ai/tactics/").status_code, 404)
+        self.assertNotContains(self.client.get("/"), "/ai/tactics/")
+
+    @override_settings(APP_ENV="staging")
+    def test_open_on_staging(self):
+        res = self.client.get("/ai/tactics/")
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "/static/tactics/game.")
+        self.assertContains(self.client.get("/"), "/ai/tactics/")
+
+    def test_login_required(self):
+        self.client.logout()
+        with override_settings(APP_ENV="staging"):
+            self.assertEqual(self.client.get("/ai/tactics/").status_code, 302)

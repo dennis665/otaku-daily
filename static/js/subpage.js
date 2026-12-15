@@ -9,7 +9,7 @@
   const bgmOn = () => !!(window.UkiyoBgm && window.UkiyoBgm.playing());   // 背景音樂在放也用視窗開，才不會斷掉
 
   // 要用視窗打開的頁面（其他連結照舊換頁）
-  const PATHS = ['/chat/', '/ai/calendar2027/', '/ai/city/', '/guide/', '/accounts/profile/', '/notify/reminders/', '/plan/i/'];
+  const PATHS = ['/chat/', '/ai/calendar2027/', '/ai/city/', '/ai/tactics/', '/guide/', '/accounts/profile/', '/notify/reminders/', '/plan/i/'];
   const wants = (u) => u.origin === location.origin && PATHS.some((p) => u.pathname.startsWith(p));
 
   // ---------- 子頁面視窗 ----------

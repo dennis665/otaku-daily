@@ -241,6 +241,23 @@
       <div class="wk-tags"><span>即時 3D</span><span>可操控</span><span>three.js</span></div>
     </div>
   </article>
+  {% if app_env == "staging" %}
+  {# ⚔️ 晴音 Tactics：測試站限定的玩法原型（正式站不顯示，/ai/tactics/ 也回 404） #}
+  <h3 class="wk-sec">⚔️ 小遊戲（🧪 測試站限定）</h3>
+  <article class="wk-card">
+    <a class="wk-city" href="{% url 'player:tactics' %}">
+      <img src="{% static 'video/works/tactics.jpg' %}" alt="晴音 Tactics" loading="lazy" width="960" height="540">
+      <span class="wk-enter">▶ 開始遊戲</span>
+    </a>
+    <div class="wk-body">
+      <h3>晴音 Tactics <small>玩法原型</small></h3>
+      <p class="wk-tagline">「敵人的下一步全部攤在桌上，想清楚再出手。」</p>
+      <p class="wk-desc">回合制策略：看敵人頭上的預告，替 4 名角色各下一個指令，按執行後依速度輪流行動。推、拉、撞牆、預埋炸彈互相配合，共鳴滿了晴音放大招。共 10 場戰鬥，每勝一場選一個強化。</p>
+      <p class="wk-meta">方塊代替美術、數值未平衡・不需要快手，只要動腦</p>
+      <div class="wk-tags"><span>策略</span><span>回合制</span><span>測試中</span></div>
+    </div>
+  </article>
+  {% endif %}
   <h3 class="wk-sec">🎞️ AI 動畫</h3>
   {% for w in works %}
   <article class="wk-card">
