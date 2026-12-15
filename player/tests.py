@@ -505,6 +505,21 @@ class AnimeMoviesTests(TestCase):
         self.assertEqual(res.status_code, 503)
 
 
+class BackstreetPageTests(TestCase):
+    """🌧️ 雨後巷弄：要登入、頁面載入打包好的 backstreet.js，AI 創作分頁有入口"""
+
+    def test_page(self):
+        self.client.force_login(get_user_model().objects.create_user("bs", password="pw-123456"))
+        res = self.client.get("/ai/backstreet/")
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "/static/backstreet/backstreet.")
+        self.assertContains(res, "CITY_BACK_URL")
+        self.assertContains(self.client.get("/"), "/ai/backstreet/")
+
+    def test_login_required(self):
+        self.assertEqual(self.client.get("/ai/backstreet/").status_code, 302)
+
+
 class TacticsStagingOnlyTests(TestCase):
     """⚔️ 晴音 Tactics 只在測試站開放：正式站的網址回 404、AI 創作分頁不顯示入口"""
 

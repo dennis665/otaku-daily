@@ -241,6 +241,20 @@
       <div class="wk-tags"><span>即時 3D</span><span>可操控</span><span>three.js</span></div>
     </div>
   </article>
+  {# 🌧️ 雨後巷弄：另開全螢幕頁 /ai/backstreet/（原始專案 fun/rainy-japanese-backstreet），沒進去就不下載 #}
+  <article class="wk-card">
+    <a class="wk-city" href="{% url 'player:backstreet' %}">
+      <img src="{% static 'video/works/backstreet.jpg' %}" alt="雨後巷弄" loading="lazy" width="960" height="540">
+      <span class="wk-enter">▶ 走進巷弄</span>
+    </a>
+    <div class="wk-body">
+      <h3>雨後巷弄 <small>Rainy Backstreet</small></h3>
+      <p class="wk-tagline">「雨剛停的黃昏，戴著隨身密錄器走進日本住宅區的小巷。」</p>
+      <p class="wk-desc">瓦片屋頂、空心磚牆、電線桿與交錯的電線，濕漉漉的柏油路和水窪即時倒映著晚霞與路燈。以第一人稱步行，有走路晃動、自動曝光與底片顆粒；可調路面濕度、曝光與黃昏色調，調整面板和操作說明都能隱藏。</p>
+      <p class="wk-meta">第一次進入約下載 0.16 MB・光影運算較重，建議用近兩三年的手機・手機預設省電模式</p>
+      <div class="wk-tags"><span>即時 3D</span><span>第一人稱</span><span>three.js</span></div>
+    </div>
+  </article>
   {% if app_env == "staging" %}
   {# ⚔️ 晴音 Tactics：測試站限定的玩法原型（正式站不顯示，/ai/tactics/ 也回 404） #}
   <h3 class="wk-sec">⚔️ 小遊戲（🧪 測試站限定）</h3>

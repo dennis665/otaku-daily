@@ -118,6 +118,12 @@ def city3d(request):
 
 
 @login_required
+def backstreet(request):
+    """🌧️ 3D 場景《雨後巷弄》：three.js 即時產生的雨後日本巷弄（原始專案是 fun/rainy-japanese-backstreet，打包到 static/backstreet/）"""
+    return render(request, "player/backstreet.html")
+
+
+@login_required
 def tactics(request):
     """⚔️ 晴音 Tactics：預告戰術的玩法原型（static/tactics/，原始專案在 fun/Ukiyo看板娘_晴音/Live2D/像素版/prototype/）
     只在測試站開放；正式站一律 404（就算 staging 合併到 main 也不會出現在正式站）"""
