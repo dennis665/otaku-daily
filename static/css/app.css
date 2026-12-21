@@ -954,13 +954,27 @@ body.mp-full-open .mini { display: none; }
 .wx-detail { display: flex; flex-wrap: wrap; gap: 2px 12px; }
 .wx-detail span { white-space: nowrap; }
 .wx-detail span:first-child { font-weight: 700; }
-/* 像素晴音（harunepix.js）：一格一色的 SVG，上下微浮動（只動 transform） */
-.wx-hero { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
-.wx-pix { flex: none; width: 132px; height: 124px; border-radius: 22px; border: 2px solid var(--line); overflow: hidden; display: grid; place-items: center; }
+/* 像素晴音＆星夜（harunepix.js）：一格一色的 SVG；呼吸感＝分部位動（只動 transform）：
+   腳不動、上半身從下往上微微伸長（--hp-s）、頭和手跟著上移（--hp-r）、眼睛偶爾眨、四周配件慢慢飄；星夜錯開節奏 */
+.wx-hero { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.wx-pix { flex: none; width: 104px; height: 98px; border-radius: 20px; border: 2px solid var(--line); overflow: hidden; display: grid; place-items: center; }
 .wx-pix.dark { border-color: #3b3f74; }
-.hp-svg { display: block; width: 126px; height: 119px; image-rendering: pixelated; animation: hp-float 2.6s ease-in-out infinite; will-change: transform; }
-@keyframes hp-float { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-4px); } }
-@media (prefers-reduced-motion: reduce) { .hp-svg { animation: none; } }
-.wx-hero-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.wx-hero-txt b { font-size: 1.45rem; letter-spacing: .02em; }
-.wx-hero-txt span { color: var(--muted); font-size: .9rem; }
+.hp-svg { display: block; width: 100px; height: 94px; image-rendering: pixelated; --hp-d: 3.4s; }
+.hp-svg.hp-seiya { --hp-d: 3.9s; }
+.hp-svg g { transform-box: fill-box; }
+.hp-torso { transform-origin: 50% 100%; animation: hp-torso var(--hp-d) ease-in-out infinite; }
+.hp-head { animation: hp-rise var(--hp-d) ease-in-out infinite; }
+.hp-arms { animation: hp-rise-arm var(--hp-d) ease-in-out infinite; }
+.hp-seiya .hp-torso, .hp-seiya .hp-head, .hp-seiya .hp-arms { animation-delay: -1.3s; }
+.hp-eyes.blink { transform-origin: 50% 60%; animation: hp-blink 5.2s steps(1, end) infinite; }
+.hp-seiya .hp-eyes.blink { animation-duration: 6.1s; animation-delay: -2.4s; }
+.hp-amb { animation: hp-amb 4.6s ease-in-out infinite; }
+@keyframes hp-torso { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(var(--hp-s)); } }
+@keyframes hp-rise { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(var(--hp-r)); } }
+@keyframes hp-rise-arm { 0%, 100% { transform: translateY(0); } 55% { transform: translateY(calc(var(--hp-r) * .8)); } }
+@keyframes hp-blink { 0%, 93% { transform: scaleY(1); } 94%, 96% { transform: scaleY(.2); } 97% { transform: scaleY(1); } }
+@keyframes hp-amb { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-.6px); } }
+@media (prefers-reduced-motion: reduce) { .hp-svg g { animation: none !important; } }
+.wx-hero-txt { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; min-width: 0; }
+.wx-hero-txt b { font-size: 1.3rem; letter-spacing: .02em; }
+.wx-hero-txt span { color: var(--muted); font-size: .8rem; line-height: 1.4; }

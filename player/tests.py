@@ -569,7 +569,7 @@ class WeatherTabTests(TestCase):
         pix = re.search(r'src="/static/js/harunepix[.\w]*\.js"', html)
         self.assertTrue(pix)
         self.assertLess(pix.start(), wx.start())
-        for el_id in ("wx-hero", "wx-pix", "wx-verdict", "wx-brief"):
+        for el_id in ("wx-hero", "wx-pix", "wx-pix2", "wx-verdict", "wx-brief"):
             self.assertIn(f'id="{el_id}"', html)
         # 打開後就顯示
         r = self.client.post("/api/prefs/", data=json.dumps({"hidden_tabs": [t for t in HIDEABLE_TABS if t != "weather"]}), content_type="application/json")
@@ -606,7 +606,8 @@ class WeatherTabTests(TestCase):
         js = open(finders.find("js/harunepix.js"), encoding="utf-8").read()
         for look in ("idle", "sunny", "cloudy", "fog", "rain", "later", "storm", "snow", "night"):
             self.assertIn(f"{look}: {{ bg:", js)
-        rows = re.findall(r"^    '([.A-Za-z]{24})',$", js, re.M)
-        self.assertEqual(len(rows), 24)            # 身體 24×24
+        rows = re.findall(r"^      '([.A-Za-z]{1,40})',$", js, re.M)
+        self.assertEqual(len(rows), 48)            # 晴音、星夜的身體各 24 列
+        self.assertTrue(all(len(r) == 24 for r in rows))   # 每列都是 24 格
         wx = open(finders.find("js/weather.js"), encoding="utf-8").read()
         self.assertIn("RAIN_PROB = 40", wx)        # 帶傘規則：12 小時內任一小時 ≥ 40%
