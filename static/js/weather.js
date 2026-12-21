@@ -290,6 +290,20 @@
   }
   const tab = document.querySelector('.tab[data-tab="weather"]');
   if (tab) tab.addEventListener('click', restore);
+  // 🚶 走路／🧍 站著：只換動畫，設定存在這台手機
+  const WALK_KEY = 'ukiyoWxWalk';
+  const walkBtn = $('wx-walk');
+  function setWalk(on) {
+    $('wx-hero').classList.toggle('walk', on);
+    walkBtn.setAttribute('aria-pressed', String(on));
+    walkBtn.textContent = on ? '🧍 站著' : '🚶 走路';
+    try { localStorage.setItem(WALK_KEY, on ? '1' : '0'); } catch { /* 無痕模式 */ }
+  }
+  let walkOn = false;
+  try { walkOn = localStorage.getItem(WALK_KEY) === '1'; } catch { /* 無痕模式 */ }
+  setWalk(walkOn);
+  walkBtn.addEventListener('click', () => setWalk(walkBtn.getAttribute('aria-pressed') !== 'true'));
+
   hero('idle');
   restore();
   // 開著分頁跨過整點：重畫一次（切掉過去的小時）

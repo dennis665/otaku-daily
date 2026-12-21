@@ -569,7 +569,7 @@ class WeatherTabTests(TestCase):
         pix = re.search(r'src="/static/js/harunepix[.\w]*\.js"', html)
         self.assertTrue(pix)
         self.assertLess(pix.start(), wx.start())
-        for el_id in ("wx-hero", "wx-pix", "wx-pix2", "wx-verdict", "wx-brief"):
+        for el_id in ("wx-hero", "wx-pix", "wx-pix2", "wx-verdict", "wx-brief", "wx-walk"):
             self.assertIn(f'id="{el_id}"', html)
         # 打開後就顯示
         r = self.client.post("/api/prefs/", data=json.dumps({"hidden_tabs": [t for t in HIDEABLE_TABS if t != "weather"]}), content_type="application/json")

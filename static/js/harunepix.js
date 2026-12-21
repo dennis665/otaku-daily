@@ -1,7 +1,8 @@
 // 🌦️ 像素晴音＆星夜（天氣分頁上方的兩個小人）：24×24 一格一色，用程式一格一格畫成 SVG（不用圖片、沒有漸層）
 // 參考「天氣公仔小工具」的作法：身體只畫一次，每種天氣只換「姿勢＋表情＋配件」三層，手臂同一個零件左右鏡射
 // 呼吸感：不是整隻上下動，而是分部位——腳和裙子／褲子不動、軀幹從下往上微微伸展、頭和手跟著上下、眼睛偶爾眨一下，
-//   四周的配件（太陽、雲、雨滴、星星）自己慢慢飄（CSS 在 app.css 的 .hp-*）
+//   四周的配件（太陽、雲、雨滴、星星）自己慢慢飄；切到「走路」時再加原地走路：左右腳輪流抬起、垂下的手前後擺、
+//   上半身在腳抬起時微微上提（CSS 在 app.css 的 .hp-*，走路＝外框加 .walk）
 // HarunePix.svg(造型, 'harune'|'seiya') → SVG 字串、HarunePix.bg(造型) → 背景色
 // 造型：idle sunny cloudy fog rain later storm snow night
 (() => {
@@ -40,6 +41,7 @@
     ],
     headEnd: 13,    // 0～13 列＝頭（跟著呼吸上下）
     torsoEnd: 18,   // 14～18 列＝上半身（從下往上微微伸展）；以下＝裙子和腳（不動）
+    legStart: 22,   // 走路時從這列起分左右腳，輪流抬起
     hand: 9,        // 舉手時手在第幾列（撐傘的傘柄接到這裡）
     armDown: [
       [3, 15, 'K'], [4, 15, 'W'], [5, 15, 'W'],
@@ -85,11 +87,11 @@
       '...KPnSSSSSSSSSSSSnPK...',
       '....KBKSSSSSSSSSSKBK....',
       '......OOOBKSSKBOOO......',
-      '....KWBOOGGYYGGOOBWK....',
-      '...KWWBWGGGGGGGGWBWWK...',
-      '...KWWBWWGGGGGGWWBWWK...',
-      '...KJJBJJGGGGGGJJBJJK...',
-      '....KJJWWWWWWWWWWJJK....',
+      '.....KWBOGGYYGGOBWK.....',
+      '......KWBGGGGGGBWK......',
+      '......KWBWGGGGWBWK......',
+      '......KJBJJGGJJBJK......',
+      '......KJJWWWWWWJJK......',
       '......KQQQQQQQQQQK......',
       '......KQQQQKKQQQQK......',
       '......KWWBK..KBWWK......',
@@ -97,24 +99,28 @@
     ],
     headEnd: 13,
     torsoEnd: 19,
-    hand: 10,
+    legStart: 21,
+    hand: 9,
+    // 手臂貼著身體（和晴音同寬，不要往外撐）
     armDown: [
-      [1, 16, 'K'], [2, 16, 'W'], [3, 16, 'W'],
-      [1, 17, 'K'], [2, 17, 'W'], [3, 17, 'W'],
-      [1, 18, 'K'], [2, 18, 'J'], [3, 18, 'J'],
-      [1, 19, 'K'], [2, 19, 'B'], [3, 19, 'K'],
-      [1, 20, 'K'], [2, 20, 'S'], [3, 20, 'K'],
-      [2, 21, 'K'],
+      [3, 15, 'K'], [4, 15, 'W'], [5, 15, 'W'],
+      [3, 16, 'K'], [4, 16, 'W'], [5, 16, 'K'],
+      [3, 17, 'K'], [4, 17, 'W'], [5, 17, 'K'],
+      [3, 18, 'K'], [4, 18, 'J'], [5, 18, 'K'],
+      [3, 19, 'K'], [4, 19, 'B'], [5, 19, 'K'],
+      [3, 20, 'K'], [4, 20, 'S'], [5, 20, 'K'],
+      [4, 21, 'K'],
     ],
     armUp: [
-      [1, 9, 'K'], [2, 9, 'K'],
-      [0, 10, 'K'], [1, 10, 'S'], [2, 10, 'S'], [3, 10, 'K'],
-      [0, 11, 'K'], [1, 11, 'B'], [2, 11, 'B'], [3, 11, 'K'],
-      [0, 12, 'K'], [1, 12, 'J'], [2, 12, 'J'], [3, 12, 'K'],
-      [0, 13, 'K'], [1, 13, 'W'], [2, 13, 'W'], [3, 13, 'K'],
-      [1, 14, 'K'], [2, 14, 'W'], [3, 14, 'W'], [4, 14, 'K'],
-      [2, 15, 'K'], [3, 15, 'W'], [4, 15, 'W'],
-      [2, 16, 'K'], [3, 16, 'K'], [4, 16, 'W'],
+      [1, 8, 'K'], [2, 8, 'K'],
+      [0, 9, 'K'], [1, 9, 'S'], [2, 9, 'S'], [3, 9, 'K'],
+      [0, 10, 'K'], [1, 10, 'B'], [2, 10, 'B'], [3, 10, 'K'],
+      [0, 11, 'K'], [1, 11, 'J'], [2, 11, 'J'], [3, 11, 'K'],
+      [1, 12, 'K'], [2, 12, 'W'], [3, 12, 'W'], [4, 12, 'K'],
+      [1, 13, 'K'], [2, 13, 'W'], [3, 13, 'W'], [4, 13, 'K'],
+      [2, 14, 'K'], [3, 14, 'W'], [4, 14, 'W'], [5, 14, 'K'],
+      [3, 15, 'K'], [4, 15, 'W'], [5, 15, 'W'],
+      [3, 16, 'K'], [4, 16, 'K'], [5, 16, 'W'],
     ],
     // 星夜是深夜搭檔：晚上醒著陪你（晴音睡覺）；晴天只舉一隻手、還沒查詢時站著
     looks: {
@@ -218,36 +224,56 @@
     }));
   }
 
+  // 霧：一整團白霧從腰部往下蓋住角色（波浪狀的上緣，兩層疊起來越往下越濃），再加一層薄霧讓整個畫面變淡；會左右慢慢飄
+  function fogLayer() {
+    const cols = [];
+    for (let x = -3; x < W + 3; x += 1) {
+      const e1 = Math.round(13 + 2 * Math.sin(x * 0.55) + 1.4 * Math.sin(x * 1.3 + 1));
+      const e2 = Math.round(20 + 1.5 * Math.sin(x * 0.8 + 2) + Math.sin(x * 1.7));
+      cols.push(`<rect x="${x}" y="${e1}" width="1.02" height="${H - e1}" fill="#fff" opacity=".42"/>`);
+      cols.push(`<rect x="${x}" y="${e2}" width="1.02" height="${H - e2}" fill="#fff" opacity=".38"/>`);
+    }
+    return `<rect x="0" y="0" width="${W}" height="${H}" fill="#f4f6fa" opacity=".28"/><g class="hp-fog">${cols.join('')}</g>`;
+  }
+
   function svg(state, who = 'harune') {
     const c = CHARS[who] || HARUNE;
     const base = LOOKS[state] || LOOKS.idle;
     const look = { ...base, ...(c.looks[state] || {}) };
     const pal = look.gray ? grayOf(c.pal) : c.pal;
-    const head = []; const torso = []; const legs = [];
+    const head = []; const torso = []; const skirt = []; const legL = []; const legR = [];
     c.body.forEach((line, y) => [...line].forEach((col, x) => {
       if (col === '.') return;
-      (y <= c.headEnd ? head : y <= c.torsoEnd ? torso : legs).push([x, y, col]);
+      const p = [x, y, col];
+      if (y <= c.headEnd) head.push(p);
+      else if (y <= c.torsoEnd) torso.push(p);
+      else if (y < c.legStart) skirt.push(p);
+      else (x < 12 ? legL : legR).push(p);
     }));
     const arm = (kind) => (kind === 'up' ? c.armUp : c.armDown);
-    const arms = arm(look.arms[0]).concat(mirror(arm(look.arms[1])));
+    const armL = arm(look.arms[0]);
+    const armR = mirror(arm(look.arms[1]));
     px.length = 0;
     layer = 'amb';
     if (look.acc) look.acc(c);
     const on = (l) => px.filter((p) => p[3] === l);
     const face = FACES[look.face] || FACES.open;
     const rows = c.torsoEnd - c.headEnd;
-    const fog = look.fog ? [18, 21, 24].map((y) => `<rect x="0" y="${y + OY}" width="${W}" height="1" fill="#fff" opacity=".75"/>`).join('') : '';
     const amb = on('amb');
-    const back = state === 'night' ? amb : [];   // 晚上的星星月亮在角色後面
+    const ambPal = { ...EXTRA, Y: '#ffd200', K: '#2a2340', w: '#d8d4ea' };
+    const night = state === 'night';   // 晚上的星星月亮在角色後面
+    // 分層：腳（走路時左右輪流抬起）→ 裙子／褲頭（蓋住抬起的腳）→ 上半身 → 頭 → 手（垂下的手走路時前後擺）
     return `<svg class="hp-svg hp-${who}" viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges" aria-hidden="true" style="--hp-s:${(1 + RISE / rows).toFixed(4)};--hp-r:-${RISE}px">`
-      + (back.length ? `<g class="hp-amb">${rects(back, EXTRA)}</g>` : '')
-      + `<g class="hp-legs">${rects(legs, pal)}</g>`
+      + (night ? `<g class="hp-amb">${rects(amb, ambPal)}</g>` : '')
+      + `<g class="hp-legL">${rects(legL, pal)}</g><g class="hp-legR">${rects(legR, pal)}</g>`
+      + `<g class="hp-upper"><g class="hp-skirt">${rects(skirt, pal)}</g>`
       + `<g class="hp-torso">${rects(torso, pal)}</g>`
       + `<g class="hp-head">${rects(head, pal)}${face.noBlush ? '' : rects(BLUSH, pal)}`
       + `<g class="hp-eyes${face.blink ? ' blink' : ''}">${rects(face.eyes, pal)}</g>${rects(face.mouth, pal)}${rects(on('head'), pal)}</g>`
-      + `<g class="hp-arms">${rects(arms, pal)}${rects(on('hand'), pal)}</g>`
-      + (back.length ? '' : `<g class="hp-amb">${rects(amb, { ...EXTRA, Y: '#ffd200', K: '#2a2340', w: '#d8d4ea' })}</g>`)
-      + fog + '</svg>';
+      + `<g class="hp-arms"><g class="hp-armL${look.arms[0] === 'down' ? ' swing' : ''}">${rects(armL, pal)}</g>`
+      + `<g class="hp-armR${look.arms[1] === 'down' ? ' swing' : ''}">${rects(armR, pal)}${rects(on('hand'), pal)}</g></g></g>`
+      + (night ? '' : `<g class="hp-amb">${rects(amb, ambPal)}</g>`)
+      + (look.fog ? fogLayer() : '') + '</svg>';
   }
   const bg = (state) => (LOOKS[state] || LOOKS.idle).bg;
   window.HarunePix = { svg, bg, states: Object.keys(LOOKS), chars: Object.keys(CHARS) };
