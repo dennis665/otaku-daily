@@ -32,7 +32,8 @@ def status(request):
     return JsonResponse({
         "public_key": public,
         "devices": [{"endpoint": s.endpoint, "label": s.device_label(), "created": s.created_at.strftime("%Y-%m-%d")} for s in subs],
-        "weather": WeatherBroadcast.objects.filter(user=request.user).exists(),
+        "weather": [{"id": b.pk, "name": b.name} for b in request.user.weather_broadcasts.order_by("id")],
+        "weather_max": WeatherBroadcast.MAX,
     })
 
 
@@ -73,39 +74,66 @@ def test(request):
 @login_required
 @require_POST
 def weather_on(request):
-    """開啟（或更新位置）：只存小數兩位的約略座標"""
+    """新增播報地點 {name, lat, lng}（目前位置或「📌 我的地點」；最多 WeatherBroadcast.MAX 個），只存小數兩位的約略座標。
+    帶 id 時改那一筆的位置。"""
     data = _body(request)
     coord = wx.valid_coord(data.get("lat"), data.get("lng"))
     if not coord:
         return JsonResponse({"ok": False, "error": "沒有拿到位置"}, status=400)
-    WeatherBroadcast.objects.update_or_create(user=request.user, defaults={
-        "lat": wx.round_coord(coord[0]), "lng": wx.round_coord(coord[1]),
-    })
+    name = " ".join(str(data.get("name") or "").split())[:20] or "目前位置"
+    mine = request.user.weather_broadcasts
+    fields = {"name": name, "lat": wx.round_coord(coord[0]), "lng": wx.round_coord(coord[1])}
+    if data.get("id"):
+        n = mine.filter(pk=data.get("id")).update(**fields)
+        if not n:
+            return JsonResponse({"ok": False, "error": "找不到這個播報地點"}, status=404)
+        from . import gate
+        gate.invalidate()   # update() 不會觸發 post_save
+        return JsonResponse({"ok": True})
+    if mine.count() >= WeatherBroadcast.MAX:
+        return JsonResponse({"ok": False, "error": f"天氣播報最多 {WeatherBroadcast.MAX} 個地點"}, status=400)
+    if mine.filter(name=name).exists():
+        return JsonResponse({"ok": False, "error": f"「{name}」已經在播報了"}, status=400)
+    WeatherBroadcast.objects.create(user=request.user, **fields)
     return JsonResponse({"ok": True})
 
 
 @login_required
 @require_POST
 def weather_off(request):
-    """關閉：整筆刪除，伺服器上不留位置"""
-    WeatherBroadcast.objects.filter(user=request.user).delete()
+    """刪除一個播報地點 {id}（沒給 id＝全部刪除），伺服器上不留位置"""
+    data = _body(request)
+    mine = request.user.weather_broadcasts.all()
+    if data.get("id"):
+        mine = mine.filter(pk=data.get("id"))
+    for b in mine:
+        b.delete()   # 逐筆刪除，觸發 post_delete 清快取
     return JsonResponse({"ok": True})
 
 
 @login_required
 @require_POST
 def weather_test(request):
-    """用現在的位置馬上播報一次（這個位置不會存下來）"""
+    """馬上播報一次（位置不會存下來）。
+    手機會先自己向 Open-Meteo 查好，把逐時資料 {hourly} 一起送來（伺服器的共用 IP 常被 Open-Meteo 擋）；
+    沒有的話伺服器用 {lat, lng} 自己查（Open-Meteo，失敗改 MET Norway）"""
     data = _body(request)
-    coord = wx.valid_coord(data.get("lat"), data.get("lng"))
-    if not coord:
-        return JsonResponse({"ok": False, "error": "沒有拿到位置"}, status=400)
+    name = " ".join(str(data.get("name") or "").split())[:20]
+    label = f"天氣・{name}" if name else "現在位置天氣"
     if not request.user.push_subscriptions.exists():
         return JsonResponse({"ok": False, "error": "這個帳號還沒有開啟通知的裝置"}, status=400)
+    hourly = wx.clean_hourly(data.get("hourly"))
     try:
-        title, body = wx.compose(wx.fetch(*coord, hours=12), label="現在位置天氣")
+        if hourly:
+            title, body = wx.compose({"hourly": hourly}, label=label)
+        else:
+            coord = wx.valid_coord(data.get("lat"), data.get("lng"))
+            if not coord:
+                return JsonResponse({"ok": False, "error": "沒有拿到位置"}, status=400)
+            title, body = wx.compose(wx.fetch(*coord, hours=12), label=label)
     except Exception:
-        return JsonResponse({"ok": False, "error": "查不到天氣，請稍後再試"}, status=502)
+        wx.logger.exception("測試播報查詢天氣失敗")
+        return JsonResponse({"ok": False, "error": "兩個天氣來源都查不到，請稍後再試"}, status=502)
     ok, failed = send_to_users([request.user], title, body, url=wx.URL, tag="weather-test")
     return JsonResponse({"ok": ok > 0, "sent": ok, "failed": failed, "title": title, "body": body})
 

@@ -45,6 +45,9 @@
   let map = null;
   let layer = null;        // 活動標記
   let meLayer = null;      // 我的位置（藍點＋誤差圈）
+  let plLayer = null;      // 📌 我的地點
+  let pending = null;      // 正在記錄的位置 { lat, lng }（暫時標記 pendingMark）
+  let pendingMark = null;
   let events = [];
   let when = 'all';
   let me = null;           // { lat, lng, acc }
@@ -375,6 +378,9 @@
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
         }).addTo(map);
         layer = L.layerGroup().addTo(map);
+        plLayer = L.layerGroup().addTo(map);
+        map.on('click', (ev) => { if (!plForm.hidden) setPending(ev.latlng.lat, ev.latlng.lng, '地圖上選的位置'); });
+        drawPlaces();
         // 縮放層級改變時重畫：縮小＝區域圓圈、放大＝各地點大頭針
         map.on('zoomend', () => drawMarkers(false));
         hintEl = el('p', 'mp-hint', '');
@@ -882,4 +888,127 @@
     $('mp-when').querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x === b));
     if (map) render(true);
   }));
+
+  // ---------- 📌 我的地點（places.js；最多 5 個，存在帳號裡，天氣分頁與每日天氣播報可以選） ----------
+  const plForm = $('mp-pl-form');
+  const plName = $('mp-pl-name');
+  const plSave = $('mp-pl-save');
+  const plHint = $('mp-pl-hint');
+  const plList = $('mp-pl-list');
+  const plAddBtn = $('mp-pl-add');
+  const P = window.UkiyoPlaces;
+  let places = [];
+
+  function placeIcon(p) {
+    const html = `<span class="mp-pl-star">⭐</span><span class="mp-pl-tag">${p.name.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</span>`;
+    return window.L.divIcon({ className: 'mp-pl-pin', html, iconSize: [30, 30], iconAnchor: [15, 15], popupAnchor: [0, -14] });
+  }
+  function weatherAt(p) {
+    const t = document.querySelector('.tab[data-tab="weather"]');
+    if (!t || !window.UkiyoWeather) return null;
+    return () => { t.click(); window.UkiyoWeather.showPlace(p); };
+  }
+  function placePopup(p) {
+    const box = el('div', 'mp-pop mp-pl-pop');
+    box.append(el('b', null, `⭐ ${p.name}`));
+    const row = el('div', 'mp-pl-acts');
+    const go = weatherAt(p);
+    if (go) {
+      const w = el('button', 'chip', '🌦️ 看天氣');
+      w.type = 'button';
+      w.addEventListener('click', () => { map.closePopup(); go(); });
+      row.append(w);
+    }
+    const del = el('button', 'chip', '🗑 刪除');
+    del.type = 'button';
+    del.addEventListener('click', () => removePlace(p));
+    row.append(del);
+    box.append(row);
+    return box;
+  }
+  function drawPlaces() {
+    $('mp-pl-count').textContent = `${places.length}／${P ? P.max : 5}`;
+    plAddBtn.disabled = Boolean(P) && places.length >= P.max;
+    plList.replaceChildren(...places.map((p) => {
+      const b = el('button', 'chip mp-pl-chip', `⭐ ${p.name}`);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        if (!map) return;
+        map.setView([p.lat, p.lng], Math.max(map.getZoom(), 15));
+        const m = plLayer && plLayer.getLayers().find((x) => x.options.placeId === p.id);
+        if (m) m.openPopup();
+        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      return b;
+    }));
+    if (!places.length) plList.append(el('p', 'mp-pl-empty', '記下常去的地方（家、公司…），🌦️ 天氣和每日天氣播報就能直接選。'));
+    if (!plLayer) return;
+    plLayer.clearLayers();
+    places.forEach((p) => {
+      const m = window.L.marker([p.lat, p.lng], { icon: placeIcon(p), title: p.name, zIndexOffset: 500, placeId: p.id });
+      m.bindPopup(() => placePopup(p));
+      plLayer.addLayer(m);
+    });
+  }
+  async function removePlace(p) {
+    if (!window.confirm(`刪除地點「${p.name}」？`)) return;
+    try { await P.remove(p.id); map.closePopup(); } catch (err) { say(err.message, true); }
+  }
+  function setPending(lat, lng, label) {
+    pending = { lat, lng };
+    if (map) {
+      if (pendingMark) pendingMark.remove();
+      pendingMark = window.L.circleMarker([lat, lng], { radius: 9, className: 'mp-pl-pending', interactive: false }).addTo(map);
+    }
+    plHint.textContent = `📍 已選：${label}（可以再點地圖換位置）`;
+    plSave.disabled = !plName.value.trim();
+    if (!plName.value.trim()) plName.focus();
+  }
+  function closeForm() {
+    plForm.hidden = true;
+    pending = null;
+    if (pendingMark) { pendingMark.remove(); pendingMark = null; }
+    plName.value = '';
+    plSave.disabled = true;
+    plHint.textContent = '在地圖上點一下選位置，或';
+    box.classList.remove('picking');
+  }
+  plAddBtn.addEventListener('click', () => {
+    if (!plForm.hidden) { closeForm(); return; }
+    if (P && places.length >= P.max) { say(`地點最多記 ${P.max} 個，先刪掉一個再新增。`, true); return; }
+    plForm.hidden = false;
+    box.classList.add('picking');
+    say('');
+  });
+  $('mp-pl-cancel').addEventListener('click', closeForm);
+  $('mp-pl-here').addEventListener('click', () => {
+    const G = window.UkiyoGeo;
+    if (!G) return;
+    const recent = G.last && Date.now() - G.last.t < 2 * 60e3 ? Promise.resolve(G.last) : G.locate();
+    recent.then((pos) => {
+      setPending(pos.lat, pos.lng, `目前位置（誤差約 ${distText(pos.acc)}）`);
+      if (map) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 15));
+    }).catch((err) => say(err.message, true));
+  });
+  plName.addEventListener('input', () => { plSave.disabled = !pending || !plName.value.trim(); });
+  plName.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !plSave.disabled) plSave.click(); });
+  plSave.addEventListener('click', async () => {
+    if (!pending) { say('先在地圖上點一下，或按「📍 用目前位置」。', true); return; }
+    plSave.disabled = true;
+    try {
+      const p = await P.add(plName.value.trim(), pending.lat, pending.lng);
+      closeForm();
+      say(`已記錄「${p.name}」，🌦️ 天氣和每日天氣播報可以選這個地點。`);
+    } catch (err) {
+      plSave.disabled = false;
+      say(err.message, true);
+    }
+  });
+  if (P) {
+    P.onChange((list) => { places = list; drawPlaces(); });
+    tab.addEventListener('click', () => P.list().then((list) => { places = list; drawPlaces(); }).catch(() => {}));
+    if (tab.classList.contains('active')) P.list().then((list) => { places = list; drawPlaces(); }).catch(() => {});
+  } else {
+    $('mp-places').hidden = true;
+  }
 })();

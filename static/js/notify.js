@@ -86,88 +86,104 @@
     btnEnable.dataset.key = status.public_key;
     // 🌦️ 每日天氣播報：要有開啟通知的裝置才顯示
     show(wx, status.devices.length > 0);
-    wxOn.checked = Boolean(status.weather);
-    show(wxMove, Boolean(status.weather));
+    wxDraw(status.weather || [], status.weather_max || 2);
+    wxPlaces();
   }
 
-  // ---------- 🌦️ 每日天氣播報（位置用 geo.js 讀，和地圖／天氣分頁共用） ----------
+  // ---------- 🌦️ 每日天氣播報（最多 2 個地點；目前位置用 geo.js 讀，📌 我的地點用 places.js） ----------
   const wx = $('n-wx');
-  const wxOn = $('n-wx-on');
+  const wxList = $('n-wx-list');
+  const wxPick = $('n-wx-pick');
+  const wxAdd = $('n-wx-addbtn');
   const wxNote = $('n-wx-note');
   const wxTest = $('n-wx-test');
-  const wxMove = $('n-wx-move');
   const WX_NOTE = wxNote.textContent;
+  let places = [];
+  let wxItems = [];
+  let wxMax = 2;
+  const elt = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
   function wxBusy(on, text) {
-    [wxOn, wxTest, wxMove].forEach((b) => { b.disabled = on; });
+    [wxPick, wxAdd, wxTest].forEach((b) => { b.disabled = on; });
+    wxList.querySelectorAll('button').forEach((b) => { b.disabled = on; });
     wxNote.textContent = on ? text : WX_NOTE;
+    if (!on) wxAdd.disabled = wxItems.length >= wxMax;
   }
-  async function here() {
+  function wxDraw(items, max) {
+    wxItems = items;
+    wxMax = max;
+    wxList.replaceChildren(...items.map((it) => {
+      const li = elt('li', null);
+      li.append(elt('span', null, `✅ ${it.name}`));
+      const del = elt('button', 'n-wx-del', '取消');
+      del.type = 'button';
+      del.setAttribute('aria-label', `取消「${it.name}」的天氣播報`);
+      del.addEventListener('click', async () => {
+        try { await api('/notify/api/weather/off/', { id: it.id }); await refresh(); wxNote.textContent = `已取消「${it.name}」的播報，位置已刪除。`; } catch (err) { alert(err.message); }
+      });
+      li.append(del);
+      return li;
+    }));
+    if (!items.length) wxList.append(elt('li', 'n-wx-none', '還沒有設定，選一個地點按「＋ 加入播報」'));
+    wxAdd.disabled = items.length >= max;
+    wxAdd.textContent = items.length >= max ? `最多 ${max} 個地點` : '＋ 加入播報';
+  }
+  function wxPlaces() {
+    if (!window.UkiyoPlaces) return;
+    window.UkiyoPlaces.list().then((list) => {
+      places = list;
+      const cur = wxPick.value;
+      wxPick.replaceChildren(elt('option', null, '📍 目前位置'), ...list.map((p) => { const o = elt('option', null, `⭐ ${p.name}`); o.value = String(p.id); return o; }));
+      wxPick.options[0].value = 'here';
+      if ([...wxPick.options].some((o) => o.value === cur)) wxPick.value = cur;
+    }).catch(() => {});
+  }
+  // 選的地點 → { name, lat, lng }（目前位置要讀一次定位）
+  async function picked() {
+    if (wxPick.value !== 'here') {
+      const p = places.find((x) => String(x.id) === wxPick.value);
+      if (p) return { name: p.name, lat: p.lat, lng: p.lng };
+    }
     if (!window.UkiyoGeo || !UkiyoGeo.supported()) throw new Error('這個瀏覽器不能定位');
-    const p = await UkiyoGeo.locate();
-    return { lat: p.lat, lng: p.lng };
+    const pos = await UkiyoGeo.locate();
+    return { name: '', lat: pos.lat, lng: pos.lng };
   }
-  async function wxSave() {
+  wxAdd.addEventListener('click', async () => {
     wxBusy(true, '📍 讀取位置中…');
-    try { await api('/notify/api/weather/on/', await here()); }
-    finally { wxBusy(false); }
-  }
-  wxOn.addEventListener('change', async () => {
-    const want = wxOn.checked;
     try {
-      if (want) await wxSave();
-      else await api('/notify/api/weather/off/', {});
-      show(wxMove, want);
-      wxNote.textContent = want ? '✅ 已開啟，每天早上 06:00 播報。' : '已關閉，存在 Ukiyo 的位置已刪除。';
+      const at = await picked();
+      await api('/notify/api/weather/on/', { name: at.name || '目前位置', lat: at.lat, lng: at.lng });
+      await refresh();
+      wxBusy(false);
+      wxNote.textContent = `✅ 已加入「${at.name || '目前位置'}」，每天早上 06:00 播報。`;
     } catch (err) {
-      wxOn.checked = !want;
-      alert(`${want ? '開啟' : '關閉'}天氣播報失敗：${err.message}`);
+      wxBusy(false);
+      alert(`加入天氣播報失敗：${err.message}`);
     }
   });
-  wxMove.addEventListener('click', async () => {
-    try { await wxSave(); wxNote.textContent = '✅ 播報位置已改成現在這裡。'; } catch (err) { alert(err.message); }
-  });
+  // 測試：手機自己向 Open-Meteo 查好逐時資料一起送去（伺服器的共用 IP 常被 Open-Meteo 擋）；手機查不到才讓伺服器查
+  async function browserHourly(lat, lng) {
+    try {
+      const q = new URLSearchParams({
+        latitude: lat.toFixed(2), longitude: lng.toFixed(2),
+        hourly: 'temperature_2m,precipitation_probability,precipitation,weather_code',
+        timezone: 'Asia/Taipei', forecast_hours: '12',
+      });
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`, { credentials: 'omit' });
+      const d = await r.json();
+      return r.ok && d.hourly ? d.hourly : null;
+    } catch { return null; }
+  }
   wxTest.addEventListener('click', async () => {
     wxBusy(true, '📍 讀取位置、查天氣中…');
     try {
-      const r = await api('/notify/api/weather/test/', await here());
+      const at = await picked();
+      const hourly = await browserHourly(at.lat, at.lng);
+      const r = await api('/notify/api/weather/test/', hourly ? { name: at.name, hourly } : { name: at.name, lat: at.lat, lng: at.lng });
       wxBusy(false);
       wxNote.textContent = `已送出：${r.title}｜${r.body}`;
     } catch (err) {
       wxBusy(false);
-      alert(err.message);
-    }
-  });
-
-  btnEnable.addEventListener('click', async () => {
-    try {
-      // 權限詢問一定要在按鈕的點擊裡直接呼叫（iPhone 的規定）
-      const perm = await Notification.requestPermission();
-      if (perm !== 'granted') { await refresh(); return; }
-      await subscribeFresh(btnEnable.dataset.key);
-      await refresh();
-    } catch (err) {
-      alert(`開啟通知失敗：${err.message}`);
-    }
-  });
-
-  btnDisable.addEventListener('click', async () => {
-    try {
-      const sub = await currentSubscription();
-      if (sub) {
-        await api('/notify/api/unsubscribe/', { endpoint: sub.endpoint });
-        await sub.unsubscribe();
-      }
-      await refresh();
-    } catch (err) {
-      alert(err.message);
-    }
-  });
-
-  btnTest.addEventListener('click', async () => {
-    try {
-      const r = await api('/notify/api/test/', {});
-      alert(`已送出測試通知到 ${r.sent} 台裝置${r.failed ? `（${r.failed} 台失敗）` : ''}，幾秒內會跳出來。\n如果 App 開在前景，iPhone 可能不會顯示，可以先切到主畫面等一下。`);
-    } catch (err) {
       alert(err.message);
     }
   });

@@ -21,7 +21,7 @@ from gacha.avatar import avatar_url
 from notifications.reminders import SCHEDULE_HINT
 
 from .events import fetched_at, get_events
-from .models import HIDEABLE_TABS, SONG_KINDS, Playlist, SongMissSkip, SongRequest, UserPrefs
+from .models import HIDEABLE_TABS, SONG_KINDS, Place, Playlist, SongMissSkip, SongRequest, UserPrefs
 from .playlist import alias_map, get_playlist, resolve_song
 from .songmeta import annotate
 from .works import WORKS
@@ -564,3 +564,44 @@ def song_request_skip(request):
     else:
         SongMissSkip.objects.get_or_create(user=request.user, work=work)
     return _ok(skipped=not data.get("undo"))
+
+
+# ---------- 📌 我的地點（地圖記錄，天氣分頁與每日天氣播報可以選） ----------
+def _coord(data):
+    try:
+        lat, lng = float(data.get("lat")), float(data.get("lng"))
+    except (TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return None
+    return round(lat, 4), round(lng, 4)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+@never_cache
+def places(request):
+    """GET 我的地點；POST {name, lat, lng} 新增（最多 Place.MAX 個，名稱不能重複）"""
+    mine = request.user.places.all()
+    if request.method == "POST":
+        data = _body(request)
+        name = " ".join(str(data.get("name") or "").split())[:20]
+        coord = _coord(data)
+        if not name:
+            return _err("請輸入地點名稱")
+        if not coord:
+            return _err("位置不正確")
+        if mine.count() >= Place.MAX:
+            return _err(f"地點最多記 {Place.MAX} 個，先刪掉一個再新增")
+        if mine.filter(name=name).exists():
+            return _err("已經有同名的地點")
+        p = Place.objects.create(user=request.user, name=name, lat=coord[0], lng=coord[1])
+        return _ok(place=p.as_json(), max=Place.MAX)
+    return _ok(places=[p.as_json() for p in mine], max=Place.MAX)
+
+
+@login_required
+@require_POST
+def place_delete(request, pk):
+    get_object_or_404(Place, pk=pk, user=request.user).delete()
+    return _ok()
