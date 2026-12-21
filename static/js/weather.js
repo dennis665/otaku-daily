@@ -105,16 +105,17 @@
   }
   function hero(look) {
     const P = window.HarunePix;
-    const box = $('wx-pix');
-    if (!P || !box) return;
-    if (box.dataset.look !== look) {
-      box.innerHTML = P.svg(look);
+    if (!P) return;
+    const names = { idle: '', sunny: '晴天的', cloudy: '多雲的', fog: '起霧的', rain: '撐傘的', later: '撐傘的', storm: '雷雨的', snow: '下雪的', night: '晚上的' };
+    [['wx-pix', 'harune', '晴音'], ['wx-pix2', 'seiya', '星夜']].forEach(([id, who, name]) => {
+      const box = $(id);
+      if (!box || box.dataset.look === look) return;
+      box.innerHTML = P.svg(look, who);
       box.style.background = P.bg(look);
       box.dataset.look = look;
       box.classList.toggle('dark', look === 'night');
-    }
-    const names = { idle: '像素晴音', sunny: '晴天的晴音', cloudy: '多雲的晴音', fog: '起霧的晴音', rain: '撐傘的晴音', later: '撐傘的晴音', storm: '雷雨的晴音', snow: '下雪的晴音', night: '睡覺的晴音' };
-    box.setAttribute('aria-label', names[look] || names.idle);
+      box.setAttribute('aria-label', `${names[look] || ''}像素${name}`);
+    });
   }
   function verdict() {
     const r = list[0];
