@@ -974,6 +974,21 @@ body.mp-full-open .mini { display: none; }
 @keyframes hp-rise-arm { 0%, 100% { transform: translateY(0); } 55% { transform: translateY(calc(var(--hp-r) * .8)); } }
 @keyframes hp-blink { 0%, 93% { transform: scaleY(1); } 94%, 96% { transform: scaleY(.2); } 97% { transform: scaleY(1); } }
 @keyframes hp-amb { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-.6px); } }
+/* 🚶 原地走路（.wx-hero.walk，天氣分頁的切換鈕，存在 localStorage ukiyoWxWalk）：4 格一循環——
+   腳著地時上半身往下沉半格、左右腳輪流抬起一格、垂下的手和抬起的腳反方向擺；星夜錯開半步 */
+.walk .hp-upper { animation: hp-walk-bob .84s steps(1, end) infinite; }
+.walk .hp-legL { animation: hp-walk-l .84s steps(1, end) infinite; }
+.walk .hp-legR { animation: hp-walk-r .84s steps(1, end) infinite; }
+.walk .hp-armL.swing { animation: hp-walk-r .84s steps(1, end) infinite; }
+.walk .hp-armR.swing { animation: hp-walk-l .84s steps(1, end) infinite; }
+.walk .hp-seiya .hp-upper, .walk .hp-seiya .hp-legL, .walk .hp-seiya .hp-legR, .walk .hp-seiya .swing { animation-delay: -.42s; }
+@keyframes hp-walk-bob { 0% { transform: translateY(.5px); } 25% { transform: translateY(0); } 50% { transform: translateY(.5px); } 75% { transform: translateY(0); } 100% { transform: translateY(.5px); } }
+@keyframes hp-walk-l { 0% { transform: translateY(0); } 25% { transform: translateY(-1px); } 50%, 100% { transform: translateY(0); } }
+@keyframes hp-walk-r { 0%, 50% { transform: translateY(0); } 75% { transform: translateY(-1px); } 100% { transform: translateY(0); } }
+.hp-fog { animation: hp-fog 7s ease-in-out infinite; }
+@keyframes hp-fog { 0%, 100% { transform: translateX(-1.5px); } 50% { transform: translateX(1.5px); } }
+.wx-walk { margin-top: 2px; border: 1px solid var(--line); background: var(--bg2); color: var(--muted); border-radius: 99px; padding: 3px 10px; font-size: .74rem; cursor: pointer; }
+.wx-walk[aria-pressed="true"] { color: var(--text); border-color: var(--cyan); }
 @media (prefers-reduced-motion: reduce) { .hp-svg g { animation: none !important; } }
 .wx-hero-txt { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; min-width: 0; }
 .wx-hero-txt b { font-size: 1.3rem; letter-spacing: .02em; }
