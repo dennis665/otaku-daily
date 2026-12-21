@@ -1,4 +1,5 @@
 import json
+import re
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -542,3 +543,54 @@ class TacticsStagingOnlyTests(TestCase):
         self.client.logout()
         with override_settings(APP_ENV="staging"):
             self.assertEqual(self.client.get("/ai/tactics/").status_code, 302)
+
+
+class WeatherTabTests(TestCase):
+    """🌦️ 天氣分頁：前端直接呼叫 Open-Meteo，伺服器只負責分頁開關"""
+
+    def test_hidden_by_default_and_toggle(self):
+        from .models import HIDEABLE_TABS
+        self.assertIn("weather", HIDEABLE_TABS)
+        user = User.objects.create_user("wx", password="pw-123456")
+        self.client.force_login(user)
+        html = self.client.get("/").content.decode()
+        self.assertIn('data-tab="weather" role="tab" hidden', html)    # 新帳號預設不顯示
+        self.assertIn('<input type="checkbox" data-tab="weather">', html)
+        for el_id in ("panel-weather", "wx-locate", "wx-msg", "wx-body", "wx-charts", "wx-detail"):
+            self.assertIn(f'id="{el_id}"', html)
+        # geo.js 要在 map.js、weather.js 之前載入（兩邊共用定位）
+        geo = re.search(r'src="/static/js/geo[.\w]*\.js"', html)
+        mp = re.search(r'src="/static/js/map[.\w]*\.js"', html)
+        wx = re.search(r'src="/static/js/weather[.\w]*\.js"', html)
+        self.assertTrue(geo and mp and wx)
+        self.assertLess(geo.start(), mp.start())
+        self.assertLess(geo.start(), wx.start())
+        # 打開後就顯示
+        r = self.client.post("/api/prefs/", data=json.dumps({"hidden_tabs": [t for t in HIDEABLE_TABS if t != "weather"]}), content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn("weather", r.json()["hidden_tabs"])
+        self.assertIn('data-tab="weather" role="tab">', self.client.get("/").content.decode())
+
+    def test_migration_hides_for_existing_accounts(self):
+        import importlib
+
+        from django.apps import apps
+        mod = importlib.import_module("player.migrations.0007_hide_weather_tab")
+        a = User.objects.create_user("a", password="pw-123456")
+        b = User.objects.create_user("b", password="pw-123456")
+        UserPrefs.objects.create(user=a, hidden_tabs=["video"])
+        UserPrefs.objects.create(user=b, hidden_tabs=["weather"])
+        mod.hide_weather(apps, None)
+        self.assertEqual(UserPrefs.hidden_for(a), ["video", "weather"])
+        self.assertEqual(UserPrefs.hidden_for(b), ["weather"])
+
+    def test_script_calls_open_meteo_directly(self):
+        from django.contrib.staticfiles import finders
+        js = open(finders.find("js/weather.js"), encoding="utf-8").read()
+        self.assertIn("https://api.open-meteo.com/v1/forecast", js)
+        self.assertIn("precipitation_probability", js)
+        self.assertIn("temperature_2m", js)
+        self.assertIn("timezone: 'Asia/Taipei'", js)
+        self.assertIn("credentials: 'omit'", js)
+        self.assertNotIn("fetch('/", js)           # 不經過自己的伺服器
+        self.assertNotIn("G.locate()", js.split("btn.addEventListener('click'")[0])   # 只有按按鈕才讀定位

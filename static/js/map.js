@@ -329,11 +329,12 @@
 
   // ---------- 我的位置 ----------
   function showMe(pos, center) {
-    const { latitude: lat, longitude: lng, accuracy } = pos.coords;
-    me = { lat, lng, acc: Math.round(accuracy) };
+    if (!map) return;
+    const { lat, lng, acc } = pos;
+    me = { lat, lng, acc };
     if (meLayer) meLayer.remove();
     meLayer = window.L.layerGroup([
-      window.L.circle([lat, lng], { radius: accuracy, className: 'mp-me-acc', interactive: false }),
+      window.L.circle([lat, lng], { radius: acc, className: 'mp-me-acc', interactive: false }),
       window.L.circleMarker([lat, lng], { radius: 8, className: 'mp-me', interactive: false }),
     ]).addTo(map);
     if (center) map.setView([lat, lng], Math.max(map.getZoom(), 14));
@@ -343,27 +344,19 @@
     map.closePopup();
   }
 
+  // 定位共用 geo.js（🌦 天氣分頁按定位後，地圖也會跟著顯示同一個位置）
   function locate(center = true) {
-    if (!('geolocation' in navigator)) { say('這個瀏覽器不支援定位。', true); return; }
-    if (!window.isSecureContext) { say('定位需要 HTTPS 連線，請用正式網址開啟。', true); return; }
-    const done = center && window.AppLoading ? window.AppLoading.start() : () => {};
+    const G = window.UkiyoGeo;
+    if (!G) return;
     locateBtn.disabled = true;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => { done(); locateBtn.disabled = false; showMe(pos, center); },
-      (err) => {
-        done();
+    G.locate({ quiet: !center })
+      .then((pos) => { locateBtn.disabled = false; showMe(pos, center); })
+      .catch((err) => {
         locateBtn.disabled = false;
-        if (!center) return;   // 自動定位失敗就安靜略過
-        const text = {
-          1: '沒有定位權限：請到瀏覽器（或 iPhone「設定 → 隱私權 → 定位服務」）允許這個網站使用位置後再試。',
-          2: '目前抓不到位置，請確認手機的定位功能有打開。',
-          3: '定位逾時，請到空曠處或稍後再試一次。',
-        }[err.code] || '定位失敗，請稍後再試。';
-        say(text, true);
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
-    );
+        if (center) say(err.message, true);   // 自動定位失敗就安靜略過
+      });
   }
+  if (window.UkiyoGeo) window.UkiyoGeo.onChange((pos) => { if (map && (!me || me.lat !== pos.lat || me.lng !== pos.lng)) showMe(pos, false); });
   locateBtn.addEventListener('click', () => locate(true));
 
   // ---------- 開啟地圖分頁 ----------
@@ -392,9 +385,9 @@
         U.onChange((list2) => { events = list2; if (mode === 'events') render(false); });
         if (!events.some(hasCoord)) say('活動還沒有座標資料，之後試算表補上就會出現。');
         // 已經允許過定位：打開地圖就直接顯示位置（不會跳出詢問）
-        if (navigator.permissions && navigator.permissions.query) {
-          navigator.permissions.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') locate(false); }).catch(() => {});
-        }
+        const G = window.UkiyoGeo;
+        if (G && G.last && Date.now() - G.last.t < 10 * 60e3) showMe(G.last, false);   // 天氣分頁剛定位過就直接用
+        else if (G) G.granted().then((ok) => { if (ok) locate(false); });
       })
       .catch(() => {
         started = null;
