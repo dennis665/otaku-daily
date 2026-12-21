@@ -8,7 +8,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from .models import PushSubscription
 from .push import get_keys, send_to_users
-from . import gate
+from . import cronwatch, gate
 from .reminders import send_due_reminders
 from .schedule import send_due_custom
 
@@ -72,6 +72,7 @@ def test(request):
 def tick(request):
     """外部排程每分鐘呼叫：發送到期的行程提醒與定時提醒。只會發「已經到期、還沒發過」的提醒，重複呼叫不會重複發送，所以不需要密碼。
     還沒有提醒快到時不查資料庫（見 gate.py），回應的 db=false。"""
+    cronwatch.note_tick()
     if not gate.should_check():
         return JsonResponse({"ok": True, "db": False})
     sent = {"reminders": send_due_reminders(), "custom": send_due_custom()}

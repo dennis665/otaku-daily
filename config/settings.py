@@ -69,6 +69,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "notifications.cronwatch.CronWatchMiddleware",   # 網站醒來時，cron-job.org 的提醒檢查被停用就重新啟用
 ]
 
 # 首頁會用 iframe 打開站內其他頁面（音樂播放中不換頁，見 static/js/subpage.js），所以允許同網域嵌入
