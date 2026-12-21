@@ -954,3 +954,13 @@ body.mp-full-open .mini { display: none; }
 .wx-detail { display: flex; flex-wrap: wrap; gap: 2px 12px; }
 .wx-detail span { white-space: nowrap; }
 .wx-detail span:first-child { font-weight: 700; }
+/* 像素晴音（harunepix.js）：一格一色的 SVG，上下微浮動（只動 transform） */
+.wx-hero { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.wx-pix { flex: none; width: 132px; height: 124px; border-radius: 22px; border: 2px solid var(--line); overflow: hidden; display: grid; place-items: center; }
+.wx-pix.dark { border-color: #3b3f74; }
+.hp-svg { display: block; width: 126px; height: 119px; image-rendering: pixelated; animation: hp-float 2.6s ease-in-out infinite; will-change: transform; }
+@keyframes hp-float { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .hp-svg { animation: none; } }
+.wx-hero-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wx-hero-txt b { font-size: 1.45rem; letter-spacing: .02em; }
+.wx-hero-txt span { color: var(--muted); font-size: .9rem; }
