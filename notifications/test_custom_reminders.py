@@ -183,3 +183,60 @@ class CustomReminderTests(TestCase):
         self.client.force_login(self.alice)
         self.post({"op": "test", "id": r.pk})
         self.assertEqual(json.loads(webpush.call_args.kwargs["data"])["body"], "測試內容")
+
+
+class CronWatchTests(TestCase):
+    """網站醒來時，cron-job.org 的提醒檢查被自動停用就重新啟用"""
+
+    def setUp(self):
+        from django.core.cache import caches
+        caches["chat"].clear()
+
+    def test_only_checks_when_ticks_stopped(self):
+        from . import cronwatch
+        day = tpe(2026, 12, 21, 8, 0)
+        with mock.patch.dict("os.environ", {"CRONJOB_API_KEY": ""}):
+            self.assertFalse(cronwatch.should_check(day))   # 沒有金鑰（測試站、本機）什麼都不做
+        with mock.patch.dict("os.environ", {"CRONJOB_API_KEY": "k"}):
+            cronwatch.note_tick(day - timedelta(minutes=1))
+            self.assertFalse(cronwatch.should_check(day))   # 排程正常在呼叫
+            self.assertFalse(cronwatch.should_check(tpe(2026, 12, 21, 23, 30)))   # 夜間本來就不檢查
+            self.assertFalse(cronwatch.should_check(tpe(2026, 12, 21, 7, 2)))     # 07:00 剛開始先等排程
+            later = day + timedelta(minutes=10)
+            self.assertTrue(cronwatch.should_check(later))    # 10 分鐘沒有 tick → 檢查
+            self.assertFalse(cronwatch.should_check(later))   # 15 分鐘內不重複檢查
+
+    def test_ensure_enabled(self):
+        from . import cronwatch
+        calls = []
+
+        def fake(method, data=None):
+            calls.append((method, data))
+            return {"jobDetails": {"enabled": False}} if method == "GET" else {}
+
+        with mock.patch.object(cronwatch, "_request", side_effect=fake):
+            self.assertTrue(cronwatch.ensure_enabled())
+        self.assertEqual(calls, [("GET", None), ("PATCH", {"job": {"enabled": True}})])
+        with mock.patch.object(cronwatch, "_request", return_value={"jobDetails": {"enabled": True}}) as req:
+            self.assertFalse(cronwatch.ensure_enabled())
+            self.assertEqual(req.call_count, 1)
+        with mock.patch.object(cronwatch, "_request", side_effect=OSError("network")):
+            self.assertFalse(cronwatch.ensure_enabled())   # 網路錯誤不影響網站
+
+    def test_tick_records_time_and_middleware_starts_check(self):
+        from . import cronwatch
+        self.client.post("/notify/tick/", secure=True)
+        self.assertIsNotNone(caches_get())
+        with mock.patch.object(cronwatch, "should_check", return_value=True), \
+             mock.patch.object(cronwatch, "ensure_enabled") as ensure:
+            self.client.get("/version.json", secure=True)
+            for t in __import__("threading").enumerate():
+                if t.name != "MainThread" and t.daemon:
+                    t.join(2)
+            ensure.assert_called_once()
+
+
+def caches_get():
+    from django.core.cache import caches
+    from .cronwatch import LAST_TICK
+    return caches["chat"].get(LAST_TICK)
