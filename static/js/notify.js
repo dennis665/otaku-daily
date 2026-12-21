@@ -84,7 +84,59 @@
       ? `已開啟通知的裝置：${status.devices.map((d) => `${d.label}（${d.created}）`).join('、')}`
       : '';
     btnEnable.dataset.key = status.public_key;
+    // 🌦️ 每日天氣播報：要有開啟通知的裝置才顯示
+    show(wx, status.devices.length > 0);
+    wxOn.checked = Boolean(status.weather);
+    show(wxMove, Boolean(status.weather));
   }
+
+  // ---------- 🌦️ 每日天氣播報（位置用 geo.js 讀，和地圖／天氣分頁共用） ----------
+  const wx = $('n-wx');
+  const wxOn = $('n-wx-on');
+  const wxNote = $('n-wx-note');
+  const wxTest = $('n-wx-test');
+  const wxMove = $('n-wx-move');
+  const WX_NOTE = wxNote.textContent;
+  function wxBusy(on, text) {
+    [wxOn, wxTest, wxMove].forEach((b) => { b.disabled = on; });
+    wxNote.textContent = on ? text : WX_NOTE;
+  }
+  async function here() {
+    if (!window.UkiyoGeo || !UkiyoGeo.supported()) throw new Error('這個瀏覽器不能定位');
+    const p = await UkiyoGeo.locate();
+    return { lat: p.lat, lng: p.lng };
+  }
+  async function wxSave() {
+    wxBusy(true, '📍 讀取位置中…');
+    try { await api('/notify/api/weather/on/', await here()); }
+    finally { wxBusy(false); }
+  }
+  wxOn.addEventListener('change', async () => {
+    const want = wxOn.checked;
+    try {
+      if (want) await wxSave();
+      else await api('/notify/api/weather/off/', {});
+      show(wxMove, want);
+      wxNote.textContent = want ? '✅ 已開啟，每天早上 06:00 播報。' : '已關閉，存在 Ukiyo 的位置已刪除。';
+    } catch (err) {
+      wxOn.checked = !want;
+      alert(`${want ? '開啟' : '關閉'}天氣播報失敗：${err.message}`);
+    }
+  });
+  wxMove.addEventListener('click', async () => {
+    try { await wxSave(); wxNote.textContent = '✅ 播報位置已改成現在這裡。'; } catch (err) { alert(err.message); }
+  });
+  wxTest.addEventListener('click', async () => {
+    wxBusy(true, '📍 讀取位置、查天氣中…');
+    try {
+      const r = await api('/notify/api/weather/test/', await here());
+      wxBusy(false);
+      wxNote.textContent = `已送出：${r.title}｜${r.body}`;
+    } catch (err) {
+      wxBusy(false);
+      alert(err.message);
+    }
+  });
 
   btnEnable.addEventListener('click', async () => {
     try {

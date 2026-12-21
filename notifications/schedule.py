@@ -1,7 +1,7 @@
 """
 使用者自訂的定時提醒（Reminder）：由 /notify/tick/ 跟行程提醒一起檢查。
 
-外部排程（cron-job.org）只在台灣 07:00～22:59 每分鐘叫醒網站（見 reminders.py），所以：
+外部排程（cron-job.org）只在台灣 06:00～22:59 每分鐘叫醒網站（見 reminders.py），所以：
 - 可以設定的時間限制在 EARLIEST～LATEST
 - 預定時間前 30 秒（檢查間隔的一半）起就可以發，誤差約 1 分鐘內
 - 錯過（例如網站沒叫醒）超過 LATE_LIMIT 就不補發，避免很久以後才收到

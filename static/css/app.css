@@ -342,6 +342,12 @@ body.sheet-open { overflow: hidden; }
 .n-actions .btn { width: 100%; margin-top: 0; }
 .n-devices { color: var(--muted); font-size: .82rem; margin: 12px 0 0; }
 .n-hint { margin: 12px 0 0; font-size: .8rem; }
+.n-wx { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.n-wx-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+.n-wx-row span { display: grid; gap: 2px; }
+.n-wx-row small { color: var(--muted); font-size: .8rem; }
+.n-wx-row input { width: 22px; height: 22px; flex: none; accent-color: var(--cyan); }
+.n-wx-note { color: var(--muted); font-size: .8rem; margin: 8px 0 10px; }
 .field > small { display: block; color: var(--muted); font-size: .75rem; margin-top: 6px; line-height: 1.5; }
 
 /* 群組邀請 */
