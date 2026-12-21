@@ -777,6 +777,7 @@
       // 聊天室存在手機的最近訊息（ukiyoChat:帳號:群組）也一起刪掉，換別人登入看不到
       Object.keys(localStorage).filter((k) => k.startsWith('ukiyoChat:')).forEach((k) => localStorage.removeItem(k));
       localStorage.removeItem('ukiyoNotifyChecked');   // 換別人登入時重新確認這台的通知訂閱
+      localStorage.removeItem('ukiyoWeather');         // 天氣分頁存的位置與預報
     } catch { /* 忽略 */ }
     store.set('loggedOut', true);
   });
