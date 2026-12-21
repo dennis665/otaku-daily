@@ -1,6 +1,7 @@
 // 🌦 天氣分頁：依目前位置看接下來 12 小時的降雨機率與溫度（逐時長條圖）
 // - 使用者按「📍 用我的位置查詢」才讀定位（geo.js，和 🗺️ 地圖分頁共用最近一次的位置）
 // - 瀏覽器直接呼叫 Open-Meteo（免費、不用金鑰），位置與天氣都不經過我們的伺服器
+// - 也可以選在 🗺️ 地圖記錄的「📌 我的地點」（places.js）查那個地方；查天氣一樣由瀏覽器直接呼叫 Open-Meteo
 // - 結果存在這台手機（localStorage ukiyoWeather，登出時刪）：15 分鐘內、1 公里內的位置不重複呼叫
 // - 解析度：台灣用 Open-Meteo 的 best_match＝ECMWF IFS 約 9 公里格點（溫度依 90 公尺地形修正海拔），
 //   降雨機率來自系集預報、格點更粗，所以畫面寫「約 9 公里」，不是一公里
@@ -225,7 +226,9 @@
     verdict();
     detail();
     const mins = Math.max(0, Math.round((Date.now() - c.t) / 60e3));
-    const acc = c.acc ? `（定位誤差約 ${c.acc >= 1000 ? `${(c.acc / 1000).toFixed(1)} 公里` : `${c.acc} 公尺`}）` : '';
+    const acc = c.name ? `（📌 ${c.name}）` : c.acc ? `（定位誤差約 ${c.acc >= 1000 ? `${(c.acc / 1000).toFixed(1)} 公里` : `${c.acc} 公尺`}）` : '';
+    $('wx-sub').textContent = c.name ? `📌 ${c.name}，逐時降雨機率與溫度` : '依你目前的位置，逐時降雨機率與溫度';
+    placesBox.querySelectorAll('.chip').forEach((b) => b.classList.toggle('active', Boolean(c.name) && b.dataset.name === c.name));
     $('wx-when').textContent = `${mins < 1 ? '剛剛' : `${mins} 分鐘前`}更新${acc}`;
     body.hidden = false;
     return true;
@@ -259,12 +262,14 @@
     const c = readCache();
     if (fresh(c) && distKm(c, pos) <= NEAR_KM) {   // 15 分鐘內、1 公里內：不再呼叫
       c.acc = pos.acc;
+      c.name = pos.name || '';
+      writeCache(c);
       if (render(c)) { say(''); return Promise.resolve(); }
     }
     say('讀取天氣預報中…');
     return fetchForecast(pos)
       .then((data) => {
-        const nc = { lat: pos.lat, lng: pos.lng, acc: pos.acc, t: Date.now(), data };
+        const nc = { lat: pos.lat, lng: pos.lng, acc: pos.acc, name: pos.name || '', t: Date.now(), data };
         writeCache(nc);
         picked = 0;
         if (render(nc)) say(''); else say('這個位置沒有預報資料。', true);
@@ -283,13 +288,35 @@
       .finally(() => { btn.disabled = false; });
   });
 
+  // ---------- 📌 我的地點 ----------
+  const placesBox = $('wx-places');
+  function drawPlaces(list) {
+    placesBox.replaceChildren(...list.map((p) => {
+      const b = el('button', 'chip', `⭐ ${p.name}`);
+      b.type = 'button';
+      b.dataset.name = p.name;
+      b.addEventListener('click', () => showPlace(p));
+      return b;
+    }));
+    placesBox.hidden = !list.length;
+    const c = readCache();
+    if (c && c.name) placesBox.querySelectorAll('.chip').forEach((b) => b.classList.toggle('active', b.dataset.name === c.name));
+  }
+  function showPlace(p) {
+    return show({ lat: p.lat, lng: p.lng, acc: null, name: p.name });
+  }
+  window.UkiyoWeather = { showPlace };
+  const PL = window.UkiyoPlaces;
+  if (PL) PL.onChange(drawPlaces);
+  const loadPlaces = () => { if (PL) PL.list().then(drawPlaces).catch(() => {}); };
+
   // 打開分頁（或開 App）時：手機裡還有 15 分鐘內的結果就直接畫出來（不讀定位、不連網）
   function restore() {
     const c = readCache();
     if (fresh(c) && render(c)) say('');
   }
   const tab = document.querySelector('.tab[data-tab="weather"]');
-  if (tab) tab.addEventListener('click', restore);
+  if (tab) { tab.addEventListener('click', restore); tab.addEventListener('click', loadPlaces); if (tab.classList.contains('active')) loadPlaces(); }
   // 🚶 走路／🧍 站著：只換動畫，設定存在這台手機
   const WALK_KEY = 'ukiyoWxWalk';
   const walkBtn = $('wx-walk');

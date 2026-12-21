@@ -71,3 +71,21 @@ class SongMissSkip(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "work"], name="uniq_song_miss_skip")]
+
+
+class Place(models.Model):
+    """📌 我的地點：在地圖記下目前位置或自己點的位置並命名，🌦️ 天氣分頁與每日天氣播報可以選（每人最多 MAX 個）。
+    使用者自己存的才會在伺服器上；座標留小數四位（約 10 公尺）。"""
+    MAX = 5
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="places")
+    name = models.CharField("名稱", max_length=20)
+    lat = models.DecimalField("緯度", max_digits=7, decimal_places=4)
+    lng = models.DecimalField("經度", max_digits=8, decimal_places=4)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        verbose_name = verbose_name_plural = "我的地點"
+
+    def as_json(self):
+        return {"id": self.pk, "name": self.name, "lat": float(self.lat), "lng": float(self.lng)}

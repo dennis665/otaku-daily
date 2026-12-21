@@ -92,9 +92,11 @@ class Reminder(models.Model):
 
 
 class WeatherBroadcast(models.Model):
-    """🌦️ 每日天氣播報：每天 06:00 推播今天的天氣（發送見 notifications/weather.py）。
-    位置只存開啟時定位的約略座標（小數兩位，約 1 公里）；關閉播報時整筆刪除，不留位置。"""
-    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="weather_broadcast")
+    """🌦️ 每日天氣播報：每天 06:00 推播今天的天氣（發送見 notifications/weather.py）。每人最多 MAX 個地點。
+    位置只存約略座標（小數兩位，約 1 公里），可以是開啟時的目前位置或「📌 我的地點」；刪除播報時整筆刪除，不留位置。"""
+    MAX = 2
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="weather_broadcasts")
+    name = models.CharField("地點名稱", max_length=20, default="目前位置")
     lat = models.DecimalField("緯度", max_digits=5, decimal_places=2)
     lng = models.DecimalField("經度", max_digits=6, decimal_places=2)
     last_sent_for = models.DateField(null=True, blank=True)   # 已經播報過哪一天（避免重複發）

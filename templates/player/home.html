@@ -363,6 +363,20 @@
     </div>
   </div>
   <p class="mp-msg" id="mp-msg" role="status"></p>
+  {# 📌 我的地點（places.js 共用清單，最多 5 個，存在帳號裡）：記錄目前位置或在地圖上點一下選位置並命名；🌦️ 天氣分頁與每日天氣播報可以選 #}
+  <div class="mp-places" id="mp-places">
+    <div class="mp-pl-head"><b>📌 我的地點</b><small id="mp-pl-count"></small><button class="chip" id="mp-pl-add" type="button">＋ 記錄地點</button></div>
+    <div class="mp-pl-form" id="mp-pl-form" hidden>
+      <p class="mp-pl-hint" id="mp-pl-hint">在地圖上點一下選位置，或</p>
+      <button class="chip" id="mp-pl-here" type="button">📍 用目前位置</button>
+      <div class="mp-pl-row">
+        <input id="mp-pl-name" type="text" maxlength="20" placeholder="名稱，例如：家、公司" autocomplete="off" enterkeyhint="done" aria-label="地點名稱">
+        <button class="btn primary" id="mp-pl-save" type="button" disabled>儲存</button>
+        <button class="btn ghost" id="mp-pl-cancel" type="button">取消</button>
+      </div>
+    </div>
+    <div class="mp-pl-list" id="mp-pl-list"></div>
+  </div>
   {# 全畫面地圖：把上面的 #mp-ctrl 與 #mp-wrap 搬進來（返回鍵會先關掉這層，backclose.js） #}
   <div class="mp-full" id="mp-full" hidden>
     <button class="mp-full-close" id="mp-full-close" type="button" aria-label="關閉全畫面">✕</button>
@@ -492,9 +506,11 @@
       <div class="wx-pix" id="wx-pix2" role="img" aria-label="像素星夜"></div>
     </div>
     <div class="wx-top">
-      <div><h2>🌦️ 附近 12 小時天氣</h2><p class="wx-sub">依你目前的位置，逐時降雨機率與溫度</p></div>
+      <div><h2>🌦️ 附近 12 小時天氣</h2><p class="wx-sub" id="wx-sub">依你目前的位置，逐時降雨機率與溫度</p></div>
       <button class="btn wx-locate" id="wx-locate" type="button">📍 用我的位置查詢</button>
     </div>
+    {# 📌 我的地點（在 🗺️ 地圖記錄的，places.js）：點了查那個地點的天氣 #}
+    <div class="chips wx-places" id="wx-places" role="group" aria-label="我的地點" hidden></div>
     <p class="wx-msg" id="wx-msg" role="status">按「📍 用我的位置查詢」看接下來 12 小時會不會下雨。位置只在這台手機用，不會傳給 Ukiyo 的伺服器。</p>
     <div id="wx-body" hidden>
       <p class="wx-sum" id="wx-sum"></p>
@@ -770,13 +786,17 @@
       <button class="btn ghost" id="n-disable" type="button" hidden>關閉這台裝置的通知</button>
     </div>
     <p class="n-devices" id="n-devices"></p>
-    {# 🌦️ 每日天氣播報：開啟時定位一次，只把約略位置（約 1 公里）存在伺服器，每天 06:00 推播；關閉就刪掉（notifications/weather.py） #}
+    {# 🌦️ 每日天氣播報（最多 2 個地點）：目前位置或 📌 我的地點，只把約略位置（約 1 公里）存在伺服器，每天 06:00 每個地點各推播一則；刪除就不留位置（notifications/weather.py） #}
     <div class="n-wx" id="n-wx" hidden>
-      <label class="n-wx-row"><span><b>🌦️ 每日天氣播報</b><small>每天早上 06:00 通知今天要不要帶傘、氣溫與降雨機率</small></span><input type="checkbox" id="n-wx-on" role="switch"></label>
-      <p class="n-wx-note" id="n-wx-note">開啟時會讀一次你的位置，只把約略位置（約 1 公里）存在 Ukiyo，用來查天氣；關閉就刪除。</p>
+      <div class="n-wx-title"><b>🌦️ 每日天氣播報</b><small>每天早上 06:00 通知今天要不要帶傘、氣溫與降雨機率，最多 2 個地點</small></div>
+      <ul class="n-wx-list" id="n-wx-list"></ul>
+      <div class="n-wx-add">
+        <select id="n-wx-pick" aria-label="選擇地點"><option value="here">📍 目前位置</option></select>
+        <button class="btn ghost" id="n-wx-addbtn" type="button">＋ 加入播報</button>
+      </div>
+      <p class="n-wx-note" id="n-wx-note">只把約略位置（約 1 公里）存在 Ukiyo 用來查天氣，刪除就不留。常去的地方可以先到 🗺️ 地圖「📌 我的地點」記錄。</p>
       <div class="n-actions">
-        <button class="btn ghost" id="n-wx-test" type="button">🌦️ 測試播報現在位置天氣</button>
-        <button class="btn ghost" id="n-wx-move" type="button" hidden>📍 把播報位置改成現在這裡</button>
+        <button class="btn ghost" id="n-wx-test" type="button">🌦️ 測試播報（上面選的地點）</button>
       </div>
     </div>
     <p class="sheet-sub"><a href="{% url 'notifications:reminders' %}">⏰ 設定定時提醒（每天／每週幾／指定日期）→</a></p>
@@ -829,6 +849,7 @@
 <script src="{% static 'js/songreq.js' %}"></script>
 <script src="{% static 'js/works.js' %}"></script>
 <script src="{% static 'js/geo.js' %}"></script>
+<script src="{% static 'js/places.js' %}"></script>
 <script src="{% static 'js/events.js' %}"></script>
 <script src="{% static 'js/map.js' %}"></script>
 <script src="{% static 'js/planner.js' %}"></script>
