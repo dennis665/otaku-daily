@@ -770,6 +770,15 @@
       <button class="btn ghost" id="n-disable" type="button" hidden>關閉這台裝置的通知</button>
     </div>
     <p class="n-devices" id="n-devices"></p>
+    {# 🌦️ 每日天氣播報：開啟時定位一次，只把約略位置（約 1 公里）存在伺服器，每天 06:00 推播；關閉就刪掉（notifications/weather.py） #}
+    <div class="n-wx" id="n-wx" hidden>
+      <label class="n-wx-row"><span><b>🌦️ 每日天氣播報</b><small>每天早上 06:00 通知今天要不要帶傘、氣溫與降雨機率</small></span><input type="checkbox" id="n-wx-on" role="switch"></label>
+      <p class="n-wx-note" id="n-wx-note">開啟時會讀一次你的位置，只把約略位置（約 1 公里）存在 Ukiyo，用來查天氣；關閉就刪除。</p>
+      <div class="n-actions">
+        <button class="btn ghost" id="n-wx-test" type="button">🌦️ 測試播報現在位置天氣</button>
+        <button class="btn ghost" id="n-wx-move" type="button" hidden>📍 把播報位置改成現在這裡</button>
+      </div>
+    </div>
     <p class="sheet-sub"><a href="{% url 'notifications:reminders' %}">⏰ 設定定時提醒（每天／每週幾／指定日期）→</a></p>
     <p class="sheet-sub n-hint">⏰ {{ reminder_hint }}。</p>
   </div>

@@ -2,7 +2,7 @@
 cron-job.org「Ukiyo 提醒檢查」被自動停用時，網站醒來就自己把它重新啟用。
 
 為什麼會被停用：Render 免費主機半夜休眠後，只有真的瀏覽器打開才叫得醒（排程服務、curl 這類請求
-只會拿到 503／429，`x-render-routing: hibernate-rate-limited`），所以 07:00 起 cron-job.org 每分鐘都失敗，
+只會拿到 503／429，`x-render-routing: hibernate-rate-limited`），所以檢查時段開始（06:00）起 cron-job.org 每分鐘都失敗，
 連續 26 次失敗就被 cron-job.org 自動停用（2026-12-12、12-21 都發生過），要等有人打開 App 網站才會醒。
 
 做法：記下 /notify/tick/ 最後被呼叫的時間（`note_tick`）。其他請求進來時（＝有人打開 App），
@@ -49,7 +49,7 @@ def note_tick(now=None):
 
 def _in_active_hours(now):
     local = timezone.localtime(now)
-    # 07:00 剛開始的幾分鐘不檢查，給 cron-job.org 時間先呼叫
+    # 檢查時段剛開始的幾分鐘不檢查，給 cron-job.org 時間先呼叫
     return ACTIVE_START_HOUR <= local.hour <= ACTIVE_END_HOUR and not (local.hour == ACTIVE_START_HOUR and local.minute < 5)
 
 

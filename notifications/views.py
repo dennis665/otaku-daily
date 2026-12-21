@@ -6,11 +6,13 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .models import PushSubscription
+from .models import PushSubscription, WeatherBroadcast
 from .push import get_keys, send_to_users
 from . import cronwatch, gate
 from .reminders import send_due_reminders
 from .schedule import send_due_custom
+from . import weather as wx
+from .weather import send_due_weather
 
 
 def _body(request):
@@ -30,6 +32,7 @@ def status(request):
     return JsonResponse({
         "public_key": public,
         "devices": [{"endpoint": s.endpoint, "label": s.device_label(), "created": s.created_at.strftime("%Y-%m-%d")} for s in subs],
+        "weather": WeatherBroadcast.objects.filter(user=request.user).exists(),
     })
 
 
@@ -66,16 +69,57 @@ def test(request):
     return JsonResponse({"ok": ok > 0, "sent": ok, "failed": failed})
 
 
+# ---------- 🌦️ 每日天氣播報 ----------
+@login_required
+@require_POST
+def weather_on(request):
+    """開啟（或更新位置）：只存小數兩位的約略座標"""
+    data = _body(request)
+    coord = wx.valid_coord(data.get("lat"), data.get("lng"))
+    if not coord:
+        return JsonResponse({"ok": False, "error": "沒有拿到位置"}, status=400)
+    WeatherBroadcast.objects.update_or_create(user=request.user, defaults={
+        "lat": wx.round_coord(coord[0]), "lng": wx.round_coord(coord[1]),
+    })
+    return JsonResponse({"ok": True})
+
+
+@login_required
+@require_POST
+def weather_off(request):
+    """關閉：整筆刪除，伺服器上不留位置"""
+    WeatherBroadcast.objects.filter(user=request.user).delete()
+    return JsonResponse({"ok": True})
+
+
+@login_required
+@require_POST
+def weather_test(request):
+    """用現在的位置馬上播報一次（這個位置不會存下來）"""
+    data = _body(request)
+    coord = wx.valid_coord(data.get("lat"), data.get("lng"))
+    if not coord:
+        return JsonResponse({"ok": False, "error": "沒有拿到位置"}, status=400)
+    if not request.user.push_subscriptions.exists():
+        return JsonResponse({"ok": False, "error": "這個帳號還沒有開啟通知的裝置"}, status=400)
+    try:
+        title, body = wx.compose(wx.fetch(*coord, hours=12), label="現在位置天氣")
+    except Exception:
+        return JsonResponse({"ok": False, "error": "查不到天氣，請稍後再試"}, status=502)
+    ok, failed = send_to_users([request.user], title, body, url=wx.URL, tag="weather-test")
+    return JsonResponse({"ok": ok > 0, "sent": ok, "failed": failed, "title": title, "body": body})
+
+
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 @never_cache
 def tick(request):
-    """外部排程每分鐘呼叫：發送到期的行程提醒與定時提醒。只會發「已經到期、還沒發過」的提醒，重複呼叫不會重複發送，所以不需要密碼。
+    """外部排程每分鐘呼叫：發送到期的行程提醒、定時提醒與每日天氣播報。只會發「已經到期、還沒發過」的提醒，重複呼叫不會重複發送，所以不需要密碼。
     還沒有提醒快到時不查資料庫（見 gate.py），回應的 db=false。"""
     cronwatch.note_tick()
     if not gate.should_check():
         return JsonResponse({"ok": True, "db": False})
-    sent = {"reminders": send_due_reminders(), "custom": send_due_custom()}
+    sent = {"reminders": send_due_reminders(), "custom": send_due_custom(), "weather": send_due_weather()}
     gate.refresh()
     return JsonResponse({"ok": True, "db": True, **sent})
 

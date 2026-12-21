@@ -162,11 +162,11 @@ class CustomReminderTests(TestCase):
 
     def test_validation(self):
         self.client.force_login(self.alice)
-        res = self.post({"op": "save", "name": "", "repeat": "weekly", "time": "06:30"})
+        res = self.post({"op": "save", "name": "", "repeat": "weekly", "time": "05:30"})
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "請輸入項目名稱")
         self.assertContains(res, "每週提醒至少要選一天")
-        self.assertContains(res, "時間要在 07:00～22:59 之間")
+        self.assertContains(res, "時間要在 06:00～22:59 之間")
         self.assertFalse(Reminder.objects.exists())
 
     def test_cannot_touch_others(self):
@@ -201,7 +201,7 @@ class CronWatchTests(TestCase):
             cronwatch.note_tick(day - timedelta(minutes=1))
             self.assertFalse(cronwatch.should_check(day))   # 排程正常在呼叫
             self.assertFalse(cronwatch.should_check(tpe(2026, 12, 21, 23, 30)))   # 夜間本來就不檢查
-            self.assertFalse(cronwatch.should_check(tpe(2026, 12, 21, 7, 2)))     # 07:00 剛開始先等排程
+            self.assertFalse(cronwatch.should_check(tpe(2026, 12, 21, 6, 2)))     # 06:00 剛開始先等排程
             later = day + timedelta(minutes=10)
             self.assertTrue(cronwatch.should_check(later))    # 10 分鐘沒有 tick → 檢查
             self.assertFalse(cronwatch.should_check(later))   # 15 分鐘內不重複檢查

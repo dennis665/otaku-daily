@@ -1,11 +1,11 @@
 """
 /notify/tick/ 每分鐘被呼叫一次，但大部分時候沒有提醒要發。為了不要每分鐘都叫醒資料庫（Neon 免費方案
-依運算時間計費，閒置約 5 分鐘才會休眠），把「下一個要發的行程提醒／定時提醒是什麼時候」記在
+依運算時間計費，閒置約 5 分鐘才會休眠），把「下一個要發的行程提醒／定時提醒／天氣播報是什麼時候」記在
 檔案快取（gunicorn 多個工作程序共用，見 settings 的 caches["chat"]）：
 
 - 快取裡的時間還沒到 → 直接回應，不查資料庫
 - 快到了（或快取不見、過期）→ 照常檢查發送，再重新算下一個時間
-- 行程或定時提醒新增／修改／刪除時（post_save／post_delete）清掉快取，下次檢查重新算
+- 行程、定時提醒或天氣播報新增／修改／刪除時（post_save／post_delete）清掉快取，下次檢查重新算
 
 快取最多保留 CACHE_SECONDS，就算漏掉清快取，最晚也會在這段時間後重新查一次資料庫。
 """
@@ -61,10 +61,16 @@ def _next_custom(now):
     return best
 
 
+def _next_weather(now):
+    from .weather import next_due
+
+    return next_due(now)
+
+
 def refresh(now=None):
     """重新從資料庫算出下一個提醒時間並存進快取"""
     now = now or timezone.now()
-    data = {"it": _next_itinerary(now), "rm": _next_custom(now)}
+    data = {"it": _next_itinerary(now), "rm": _next_custom(now), "wx": _next_weather(now)}
     _cache().set(KEY, data, CACHE_SECONDS)
     return data
 
@@ -77,5 +83,5 @@ def should_check(now=None):
     data = _cache().get(KEY)
     if data is None:
         data = refresh(now)
-    it, rm = data.get("it"), data.get("rm")
-    return bool((it and it <= send_until(now)) or (rm and rm <= now + INTERVAL / 2))
+    it, rm, wx = data.get("it"), data.get("rm"), data.get("wx")
+    return bool((it and it <= send_until(now)) or (rm and rm <= now + INTERVAL / 2) or (wx and wx <= now + INTERVAL / 2))

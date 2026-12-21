@@ -89,3 +89,17 @@ class Reminder(models.Model):
 
     def body(self):
         return self.message.strip() or self.name
+
+
+class WeatherBroadcast(models.Model):
+    """🌦️ 每日天氣播報：每天 06:00 推播今天的天氣（發送見 notifications/weather.py）。
+    位置只存開啟時定位的約略座標（小數兩位，約 1 公里）；關閉播報時整筆刪除，不留位置。"""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="weather_broadcast")
+    lat = models.DecimalField("緯度", max_digits=5, decimal_places=2)
+    lng = models.DecimalField("經度", max_digits=6, decimal_places=2)
+    last_sent_for = models.DateField(null=True, blank=True)   # 已經播報過哪一天（避免重複發）
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "每日天氣播報"
