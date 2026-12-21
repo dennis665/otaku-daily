@@ -85,6 +85,50 @@
     }));
   }
 
+  // ---------- 像素晴音（上方的小人）＋結論 ----------
+  // 造型依「天氣公仔」對照表，同時符合時由上往下取：雷雨 → 下雪 → 下雨／待會下雨 → 晚上 → 霧 → 多雲 → 晴
+  // 帶傘規則：現在在下雨，或接下來 12 小時任一小時降雨機率 ≥ 40%
+  const RAIN_PROB = 40;
+  function lookOf(rows) {
+    const r = rows[0];
+    if (!r) return 'idle';
+    const code = r.code ?? 0;
+    const night = r.hour >= 18 || r.hour < 6;
+    if (code >= 95) return 'storm';
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+    if (rows.some((x) => (x.prob ?? 0) >= RAIN_PROB)) return 'later';
+    if (night) return 'night';
+    if (code === 45 || code === 48) return 'fog';
+    if (code >= 2) return 'cloudy';
+    return 'sunny';
+  }
+  function hero(look) {
+    const P = window.HarunePix;
+    const box = $('wx-pix');
+    if (!P || !box) return;
+    if (box.dataset.look !== look) {
+      box.innerHTML = P.svg(look);
+      box.style.background = P.bg(look);
+      box.dataset.look = look;
+      box.classList.toggle('dark', look === 'night');
+    }
+    const names = { idle: '像素晴音', sunny: '晴天的晴音', cloudy: '多雲的晴音', fog: '起霧的晴音', rain: '撐傘的晴音', later: '撐傘的晴音', storm: '雷雨的晴音', snow: '下雪的晴音', night: '睡覺的晴音' };
+    box.setAttribute('aria-label', names[look] || names.idle);
+  }
+  function verdict() {
+    const r = list[0];
+    if (!r) { hero('idle'); $('wx-verdict').textContent = '今天要帶傘嗎？'; $('wx-brief').textContent = '按下面的「📍 用我的位置查詢」'; return; }
+    const look = lookOf(list);
+    hero(look);
+    const umbrella = look === 'rain' || look === 'later' || look === 'storm';
+    $('wx-verdict').textContent = umbrella ? '要帶傘' : '不用帶傘';
+    const maxP = Math.max(...list.map((x) => x.prob ?? 0));
+    const first = list.find((x) => (x.prob ?? 0) >= RAIN_PROB);
+    const when = look === 'later' && first ? `・${first.hour} 點起可能下雨` : '';
+    $('wx-brief').textContent = `${r.temp == null ? '—' : Math.round(r.temp)}°C・降雨 ${maxP}%${when}`;
+  }
+
   // ---------- 畫圖 ----------
   let list = [];
   let picked = 0;
@@ -172,11 +216,12 @@
 
   function render(c) {
     list = rows(c.data);
-    if (!list.length) { body.hidden = true; return false; }
+    if (!list.length) { body.hidden = true; list = []; verdict(); return false; }
     picked = Math.min(picked, list.length - 1);
     const charts = $('wx-charts');
     charts.replaceChildren(icons(), chart('rain'), chart('temp'));
     $('wx-sum').textContent = summary();
+    verdict();
     detail();
     const mins = Math.max(0, Math.round((Date.now() - c.t) / 60e3));
     const acc = c.acc ? `（定位誤差約 ${c.acc >= 1000 ? `${(c.acc / 1000).toFixed(1)} 公里` : `${c.acc} 公尺`}）` : '';
@@ -244,11 +289,12 @@
   }
   const tab = document.querySelector('.tab[data-tab="weather"]');
   if (tab) tab.addEventListener('click', restore);
+  hero('idle');
   restore();
   // 開著分頁跨過整點：重畫一次（切掉過去的小時）
   setInterval(() => {
     if (body.hidden) return;
     if (fresh(readCache())) restore();
-    else { body.hidden = true; say('預報已超過 15 分鐘，請再按一次「📍 用我的位置查詢」。'); }
+    else { body.hidden = true; list = []; verdict(); say('預報已超過 15 分鐘，請再按一次「📍 用我的位置查詢」。'); }
   }, 60e3);
 })();

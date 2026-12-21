@@ -485,6 +485,11 @@
 <section id="panel-weather" class="panel">
   {# 🌦️ 天氣：按了才讀定位（geo.js，和地圖共用），瀏覽器直接呼叫 Open-Meteo，位置不傳給伺服器；結果在手機存 15 分鐘（weather.js） #}
   <div class="wx">
+    {# 像素晴音：依天氣換造型（harunepix.js），上下微浮動；結論放最前面 #}
+    <div class="wx-hero" id="wx-hero">
+      <div class="wx-pix" id="wx-pix" role="img" aria-label="像素晴音"></div>
+      <div class="wx-hero-txt"><b id="wx-verdict">今天要帶傘嗎？</b><span id="wx-brief">按下面的「📍 用我的位置查詢」</span></div>
+    </div>
     <div class="wx-top">
       <div><h2>🌦️ 附近 12 小時天氣</h2><p class="wx-sub">依你目前的位置，逐時降雨機率與溫度</p></div>
       <button class="btn wx-locate" id="wx-locate" type="button">📍 用我的位置查詢</button>
@@ -822,6 +827,7 @@
 <script src="{% static 'js/drama.js' %}"></script>
 <script src="{% static 'js/gacha.js' %}"></script>
 <script src="{% static 'js/wheel.js' %}"></script>
+<script src="{% static 'js/harunepix.js' %}"></script>
 <script src="{% static 'js/weather.js' %}"></script>
 <script src="{% static 'js/transfer.js' %}"></script>
 <script src="{% static 'js/usermenu.js' %}"></script>

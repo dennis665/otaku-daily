@@ -565,6 +565,12 @@ class WeatherTabTests(TestCase):
         self.assertTrue(geo and mp and wx)
         self.assertLess(geo.start(), mp.start())
         self.assertLess(geo.start(), wx.start())
+        # 像素晴音（上方的小人）：harunepix.js 要在 weather.js 前面
+        pix = re.search(r'src="/static/js/harunepix[.\w]*\.js"', html)
+        self.assertTrue(pix)
+        self.assertLess(pix.start(), wx.start())
+        for el_id in ("wx-hero", "wx-pix", "wx-verdict", "wx-brief"):
+            self.assertIn(f'id="{el_id}"', html)
         # 打開後就顯示
         r = self.client.post("/api/prefs/", data=json.dumps({"hidden_tabs": [t for t in HIDEABLE_TABS if t != "weather"]}), content_type="application/json")
         self.assertEqual(r.status_code, 200)
@@ -594,3 +600,13 @@ class WeatherTabTests(TestCase):
         self.assertIn("credentials: 'omit'", js)
         self.assertNotIn("fetch('/", js)           # 不經過自己的伺服器
         self.assertNotIn("G.locate()", js.split("btn.addEventListener('click'")[0])   # 只有按按鈕才讀定位
+
+    def test_pixel_harune_has_all_looks(self):
+        from django.contrib.staticfiles import finders
+        js = open(finders.find("js/harunepix.js"), encoding="utf-8").read()
+        for look in ("idle", "sunny", "cloudy", "fog", "rain", "later", "storm", "snow", "night"):
+            self.assertIn(f"{look}: {{ bg:", js)
+        rows = re.findall(r"^    '([.A-Za-z]{24})',$", js, re.M)
+        self.assertEqual(len(rows), 24)            # 身體 24×24
+        wx = open(finders.find("js/weather.js"), encoding="utf-8").read()
+        self.assertIn("RAIN_PROB = 40", wx)        # 帶傘規則：12 小時內任一小時 ≥ 40%
