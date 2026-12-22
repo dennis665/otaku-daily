@@ -560,6 +560,16 @@ class Harune3DPageTests(TestCase):
         self.assertIn("immutable", res["Cache-Control"])
         self.assertEqual(gzip.decompress(b"".join(res)), raw)
 
+    def test_model_uses_versioned_file(self):
+        import gzip
+        from unittest import mock
+        from gacha import cards
+        from player import views
+        self.login()
+        with mock.patch.object(cards, "read_file", return_value=gzip.compress(b"glTF")) as rf:
+            self.client.get("/ai/harune3d/f/harune.vrm?v=2")
+        rf.assert_called_once_with(views.HARUNE3D_MODEL)
+
     def test_bad_names(self):
         self.login()
         for name in ["../index.json", "m/../../x.vrma", "harune.glb", "m/Wave.vrma"]:
