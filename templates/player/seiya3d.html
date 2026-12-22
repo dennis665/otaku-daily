@@ -1,0 +1,190 @@
+{% load static %}<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  {# 3D 檢視器要全螢幕、不能被雙指縮放整個網頁（雙指留給縮放鏡頭） #}
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0f111a">
+  <title>星夜 3D｜Ukiyo</title>
+  <link rel="icon" type="image/png" sizes="48x48" href="{% static 'icons/favicon-48.png' %}">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
+    body {
+      background: radial-gradient(circle at 50% 35%, #23283d 0%, #0f111a 75%);
+      color: #e9ecf5; font: 14px/1.5 "Segoe UI", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+    }
+    #h3-stage, #h3-stage canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+
+    /* 左上：返回＋標題 */
+    .h3-top { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); right: 10px;
+      display: flex; align-items: center; gap: 8px; pointer-events: none; z-index: 5; }
+    .h3-top > * { pointer-events: auto; }
+    .h3-back { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; text-decoration: none;
+      background: rgba(14,16,23,.8); border: 1px solid rgba(255,255,255,.16); color: #fff; font-size: 20px; }
+    .h3-title { padding: 6px 12px; border-radius: 99px; background: rgba(14,16,23,.7); border: 1px solid rgba(255,255,255,.12); }
+    .h3-title b { background: linear-gradient(90deg, #5b7cff, #5ee7ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .h3-title small { color: #9aa4bf; margin-left: 6px; font-size: 11px; }
+    #h3-toast { position: fixed; top: calc(60px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 6;
+      padding: 6px 14px; border-radius: 99px; background: rgba(14,16,23,.88); border: 1px solid rgba(91,124,255,.5); font-size: 13px; white-space: nowrap; }
+
+    /* 底部分頁列＋抽屜（手機直式為主；寬螢幕抽屜靠右） */
+    .h3-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 6px; padding: 8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+      background: rgba(14,16,23,.92); border-top: 1px solid rgba(255,255,255,.1); }
+    .h3-tabs button { padding: 7px 0 5px; border-radius: 10px; border: 1px solid transparent; background: none; font-size: 12px; color: #c4cbe0;
+      display: flex; flex-direction: column; align-items: center; gap: 1px; }
+    .h3-tabs button span { font-size: 20px; line-height: 1; }
+    .h3-tabs button.on { background: linear-gradient(135deg, rgba(91,124,255,.28), rgba(94,231,255,.2)); border-color: #5b7cff; color: #fff; }
+    #h3-sheet { position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 4;
+      max-height: 44vh; overflow-y: auto; overscroll-behavior: contain;
+      padding: 12px calc(12px + env(safe-area-inset-right)) 14px calc(12px + env(safe-area-inset-left));
+      background: rgba(20,23,34,.95); border-top: 1px solid rgba(255,255,255,.12); border-radius: 16px 16px 0 0; }
+    .h3-sheet-head { display: flex; justify-content: flex-end; margin: -4px 0 2px; }
+    #h3-sheet-close { width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255,255,255,.08); }
+    .h3-sec { font-size: 12px; font-weight: 700; color: #5ee7ff; margin: 6px 0; }
+    .h3-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .h3-grid button { padding: 9px 4px; border-radius: 9px; border: 1px solid #2b3248; background: #171a26; font-size: 13px; }
+    .h3-grid button.on { background: linear-gradient(135deg, rgba(91,124,255,.3), rgba(94,231,255,.22)); border-color: #5b7cff; color: #fff; font-weight: 600; }
+    .h3-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid rgba(255,255,255,.06); cursor: pointer; }
+    .h3-row small { display: block; color: #8d97b3; font-size: 11px; }
+    input[type=checkbox] { accent-color: #5b7cff; width: 20px; height: 20px; flex: none; }
+    input[type=range] { width: 100%; accent-color: #5b7cff; margin: 6px 0; }
+    .h3-wear { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 12px; }
+    .h3-size { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .h3-size button, .h3-btns button { padding: 6px 12px; border-radius: 8px; border: 1px solid #2b3248; background: #171a26; font-size: 13px; }
+    .h3-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+    @media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+      #h3-sheet { left: auto; right: 12px; width: 340px; max-height: calc(100vh - 110px); border-radius: 16px; border: 1px solid rgba(255,255,255,.12); bottom: 76px; }
+      .h3-tabs { left: auto; right: 12px; bottom: 12px; width: 340px; border-radius: 16px; border: 1px solid rgba(255,255,255,.1); }
+    }
+
+    /* 載入畫面 */
+    #h3-loading { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; text-align: center; gap: 12px; padding: 24px;
+      background: radial-gradient(circle at 50% 35%, #23283d 0%, #0f111a 75%); }
+    #h3-loading .t { font-size: 20px; font-weight: 700; }
+    #h3-loading .bar { width: 220px; height: 6px; margin: 0 auto; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
+    #h3-load-bar { height: 100%; background: linear-gradient(90deg, #5b7cff, #5ee7ff); transform: scaleX(0); transform-origin: left; transition: transform .2s; }
+    #h3-load-text { color: #c4cbe0; font-size: 13px; }
+    #h3-load-text a { color: #9cc4ff; }
+    #h3-loading.error .bar { display: none; }
+    [hidden] { display: none !important; }
+  </style>
+  <script>
+    window.CITY_BACK_URL = "{% url 'player:home' %}?tab=works";
+    window.SEIYA3D = {
+      model: "{% url 'player:seiya3d_file' %}?v={{ v }}",
+      motion: "{% url 'player:harune3d_file' 'm/__NAME__.vrma' %}?v={{ motion_v }}"
+    };
+  </script>
+</head>
+<body>
+  {# 🌌 星夜 3D：原始專案 fun/Ukiyo看板娘_晴音/Live2D/07_3D/星夜（web/ 是網站版程式，打包到 static/seiya3d/）；表情名稱與動作檔和晴音 3D 共用 #}
+  <div id="h3-stage"></div>
+
+  <div class="h3-top">
+    <a class="h3-back" href="{% url 'player:home' %}?tab=works" aria-label="返回">←</a>
+    <div class="h3-title"><b>星夜 3D</b><small>拖曳旋轉・雙指縮放</small></div>
+  </div>
+  <div id="h3-toast" role="status" hidden></div>
+
+  <div id="h3-sheet" hidden data-open="">
+    <div class="h3-sheet-head"><button id="h3-sheet-close" aria-label="收起">✕</button></div>
+    <section data-pane="expr" hidden>
+      <div class="h3-sec">表情</div>
+      <div class="h3-grid">
+        <button data-expr="neutral" class="on">普通</button>
+        <button data-expr="happy">開心</button>
+        <button data-expr="angry">生氣</button>
+        <button data-expr="sad">悲傷</button>
+        <button data-expr="surprised">驚訝</button>
+        <button data-expr="relaxed">放鬆</button>
+        <button data-expr="wink">眨眼吐舌</button>
+        <button data-expr="shy">害羞</button>
+        <button data-expr="explaining">解說</button>
+        <button data-expr="smug">得意</button>
+        <button data-expr="sleepy">睏倦</button>
+        <button data-expr="ssr">星光眼</button>
+        <button data-expr="curious">思考</button>
+      </div>
+    </section>
+    <section data-pane="motion" hidden>
+      <div class="h3-sec">待機</div>
+      <div class="h3-grid">
+        <button data-motion="idle" class="on">呼吸待機</button>
+        <button data-vrma="stand_wait">站立待機</button>
+        <button data-vrma="idle_hold">日常待機</button>
+        <button data-vrma="sit_desk">坐姿待機</button>
+        <button data-motion="tpose">靜止</button>
+      </div>
+      <div class="h3-sec">移動・跳舞</div>
+      <div class="h3-grid">
+        <button data-vrma="walk">走路</button>
+        <button data-motion="walk">輕鬆走路</button>
+        <button data-vrma="jog">慢跑</button>
+        <button data-vrma="run">跑步</button>
+        <button data-vrma="dance_party">派對跳舞</button>
+        <button data-vrma="dance_shikanoko">鹿乃子舞</button>
+        <button data-motion="jump">跳躍</button>
+        <button data-motion="spin">轉圈</button>
+      </div>
+      <div class="h3-sec">手勢</div>
+      <div class="h3-grid">
+        <button data-vrma="wave">揮手</button>
+        <button data-vrma="peace">比耶</button>
+        <button data-vrma="cheeks_hold">雙手捧臉</button>
+        <button data-vrma="shy">害羞扭捏</button>
+        <button data-vrma="raise_hand">舉手發問</button>
+        <button data-vrma="nod">點頭</button>
+        <button data-vrma="head_shake">搖頭</button>
+      </div>
+    </section>
+    <section data-pane="wear" hidden>
+      <div class="h3-sec">配件</div>
+      <div class="h3-wear">
+        <label class="h3-row"><span>頸掛耳機</span><input type="checkbox" id="h3-wear-Headset"></label>
+        <label class="h3-row"><span>星芒髮夾</span><input type="checkbox" id="h3-wear-Star"></label>
+        <label class="h3-row"><span>星空小包</span><input type="checkbox" id="h3-wear-Bag"></label>
+        <label class="h3-row"><span>徽章鍊</span><input type="checkbox" id="h3-wear-Badges"></label>
+      </div>
+      <div class="h3-btns"><button id="h3-wear-on">全部戴上</button><button id="h3-wear-off">全部取下</button></div>
+    </section>
+    <section data-pane="set" hidden>
+      <div class="h3-btns" style="margin:0 0 6px"><button id="h3-face">🙂 特寫臉部</button><button id="h3-full">🧍 全身</button></div>
+      <label class="h3-row"><span>自動眨眼</span><input type="checkbox" id="h3-blink"></label>
+      <label class="h3-row"><span>說話對嘴<small>嘴巴自動開合</small></span><input type="checkbox" id="h3-talk"></label>
+      <label class="h3-row"><span>省電模式<small>每秒 30 格、解析度降低，手機預設開啟</small></span><input type="checkbox" id="h3-eco"></label>
+    </section>
+  </div>
+
+  <nav class="h3-tabs">
+    <button data-sheet="expr"><span>😊</span>表情</button>
+    <button data-sheet="motion"><span>💃</span>動作</button>
+    <button data-sheet="wear"><span>🎧</span>配件</button>
+    <button data-sheet="set"><span>⚙️</span>設定</button>
+  </nav>
+
+  <div id="h3-loading" role="status">
+    <div class="t">🌌 星夜 3D</div>
+    <div class="bar"><div id="h3-load-bar"></div></div>
+    <div id="h3-load-text">正在下載星夜…</div>
+  </div>
+
+  <script src="{% static 'js/subframe.js' %}"></script>
+  <script type="module">
+    try {
+      await import("{% static 'seiya3d/seiya3d.js' %}");
+    } catch (err) {
+      // 下載失敗（網路斷掉、換版時舊檔已不存在）或瀏覽器不支援 WebGL：不要一直停在載入畫面
+      console.error(err);
+      const box = document.getElementById('h3-loading');
+      box.classList.add('error');
+      document.getElementById('h3-load-text').innerHTML = /webgl/i.test(String(err && err.message))
+        ? '這台裝置的瀏覽器不支援 3D 繪圖（WebGL）。<br><a href="{% url 'player:home' %}?tab=works">← 回到 AI 創作</a>'
+        : '載入失敗，請檢查網路後重新整理再試一次。<br><a href="">🔄 重新整理</a>　<a href="{% url 'player:home' %}?tab=works">← 回到 AI 創作</a>';
+    }
+  </script>
+</body>
+</html>

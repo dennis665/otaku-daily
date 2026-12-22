@@ -175,6 +175,24 @@ def boy3d_file(request):
     return _gzip_media(request, BOY3D_MODEL)
 
 
+# ---------- 🌌 星夜 3D：看板郎星夜的 VRM 模型（原始專案 07_3D/星夜，網站版程式在 07_3D/星夜/web，打包到 static/seiya3d/） ----------
+# 模型放卡面庫 seiya3d/，換模型時換新檔名並把 SEIYA3D_VERSION 加 1；表情名稱與動作檔都和晴音 3D 共用
+SEIYA3D_VERSION = 1
+SEIYA3D_MODEL = "seiya3d/seiya-v1.vrm.gz"
+
+
+@login_required
+def seiya3d(request):
+    """🌌 星夜 3D：可以換表情、動作、配件的 3D 星夜（獨立全螢幕頁）"""
+    return render(request, "player/seiya3d.html", {"v": SEIYA3D_VERSION, "motion_v": HARUNE3D_VERSION})
+
+
+@login_required
+def seiya3d_file(request):
+    """星夜 3D 的模型（gzip 原樣傳出，和晴音 3D 同一種做法）"""
+    return _gzip_media(request, SEIYA3D_MODEL)
+
+
 @login_required
 def tactics(request):
     """⚔️ 晴音 Tactics：預告戰術的玩法原型（static/tactics/，原始專案在 fun/Ukiyo看板娘_晴音/Live2D/像素版/prototype/）
