@@ -18,7 +18,8 @@ const GACHA_ANIM_CACHE = 'ukiyo-gacha-anims';
 const MEDIA_CACHE = 'ukiyo-media';
 const KEEP = [CACHE, WAKE_PAGE_CACHE, WAKE_VIDEO_CACHE, PAGE_CACHE, SONG_CACHE, CARD_CACHE, GACHA_ANIM_CACHE, MEDIA_CACHE];
 const isMedia = (url) => url.origin === self.location.origin
-  && (url.pathname.startsWith('/ai/calendar2027/img/') || url.pathname.startsWith('/guide/media/'));
+  && (url.pathname.startsWith('/ai/calendar2027/img/') || url.pathname.startsWith('/guide/media/')
+    || url.pathname.startsWith('/ai/harune3d/f/'));
 // Django 打包的靜態檔網址含內容指紋（例如 app.cc9828650eeb.css），內容永遠不變
 const HASHED = /\.[0-9a-f]{12}(\.[a-z0-9]+)$/i;
 const isCardImage = (url) => url.origin === self.location.origin && url.pathname.startsWith('/gacha/img/');
@@ -106,7 +107,8 @@ async function loadMedia(url) {
       const net = await fetch(url, { credentials: 'same-origin' });
       const type = net.headers.get('content-type') || '';
       // 沒登入會被導到登入頁：不要存
-      if (net.status !== 200 || net.redirected || !/^(image|video)\//.test(type)) return null;
+      // 晴音 3D 的模型與動作是 application/octet-stream（伺服器用 gzip 傳，存進手機的是解壓後的內容）
+      if (net.status !== 200 || net.redirected || !/^(image|video)\/|^application\/octet-stream/.test(type)) return null;
       await cache.put(url, net.clone());
       const path = new URL(url).pathname;
       (await cache.keys()).filter((r) => r.url !== url && new URL(r.url).pathname === path).forEach((r) => cache.delete(r));

@@ -256,6 +256,20 @@
       <div class="wk-tags"><span>即時 3D</span><span>第一人稱</span><span>three.js</span></div>
     </div>
   </article>
+  {# 🌸 晴音 3D：另開全螢幕頁 /ai/harune3d/（原始專案 fun/Ukiyo看板娘_晴音/Live2D/07_3D），沒進去就不下載 #}
+  <article class="wk-card">
+    <a class="wk-city" href="{% url 'player:harune3d' %}">
+      <img src="{% static 'video/works/harune3d.jpg' %}" alt="晴音 3D" loading="lazy" width="960" height="540">
+      <span class="wk-enter">▶ 見見晴音</span>
+    </a>
+    <div class="wk-body">
+      <h3>晴音 3D <small>Harune VRM</small></h3>
+      <p class="wk-tagline">「Ukiyo 的看板娘晴音，第一次以 3D 的樣子跟你見面！」</p>
+      <p class="wk-desc">用 VRoid 打造的 3D 晴音：可以 360° 轉來轉去、切換 13 種表情、揮手比耶跳舞等 20 種動作，戴上貓耳耳機、星星髮夾、彩虹腰包等配件，還會自動眨眼與說話對嘴。</p>
+      <p class="wk-meta">第一次進入約下載 2.7 MB（之後存在手機）・建議用近兩三年的手機・手機預設省電模式</p>
+      <div class="wk-tags"><span>即時 3D</span><span>VRM</span><span>three.js</span></div>
+    </div>
+  </article>
   {% if app_env == "staging" %}
   {# ⚔️ 晴音 Tactics：測試站限定的玩法原型（正式站不顯示，/ai/tactics/ 也回 404） #}
   <h3 class="wk-sec">⚔️ 小遊戲（🧪 測試站限定）</h3>
