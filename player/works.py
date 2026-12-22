@@ -8,6 +8,36 @@ iPhone 可以邊下載邊播），service worker 不會把整支影片存進手�
 
 WORKS = [
     {
+        "slug": "harune-dance-ja",
+        "title": "晴れ色ウキヨ",
+        "en": "晴天色的 Ukiyo 日文版 — 晴音 3D 舞蹈 MV",
+        "tagline": "晴れモード switch on！",
+        "genre": "看板娘晴音・3D 舞蹈 MV（日文版）",
+        "desc": "3D 晴音跟著原創主題曲跳完整首歌。從按下「晴天模式」開關開始，走過晨光房間、泡泡天空、"
+                "彩虹雲海、霓虹轉蛋街與雨後的天空，場景和燈光都跟著節拍變化。影片附日文字幕。",
+        "video": "video/works/harune-dance-ja.mp4",
+        "poster": "video/works/harune-dance-ja.jpg",
+        "duration": "3:49",
+        "made": "2026 年 12 月",
+        "tags": ["原創", "MV", "3D 舞蹈", "直式", "720p"],
+        "portrait": True,
+    },
+    {
+        "slug": "harune-dance-zh",
+        "title": "晴天色的 Ukiyo",
+        "en": "Harune 3D Dance MV",
+        "tagline": "晴天模式，switch on！",
+        "genre": "看板娘晴音・3D 舞蹈 MV（中文版）",
+        "desc": "3D 晴音跟著原創主題曲跳完整首歌。從按下「晴天模式」開關開始，走過晨光房間、泡泡天空、"
+                "彩虹雲海、霓虹轉蛋街與雨後的天空，場景和燈光都跟著節拍變化。影片附中文字幕。",
+        "video": "video/works/harune-dance-zh.mp4",
+        "poster": "video/works/harune-dance-zh.jpg",
+        "duration": "3:49",
+        "made": "2026 年 12 月",
+        "tags": ["原創", "MV", "3D 舞蹈", "直式", "720p"],
+        "portrait": True,
+    },
+    {
         "slug": "harune-mv",
         "title": "口袋裡的晴天",
         "en": "Pocket Full of Sunshine — 晴音 MV",
