@@ -143,13 +143,36 @@ def harune3d_file(request, name):
     """晴音 3D 的模型與動作：卡面庫存的是 gzip 壓縮檔，直接用 Content-Encoding: gzip 傳給瀏覽器（不在伺服器解壓）"""
     if not _HARUNE3D_FILE.match(name):
         raise Http404
-    data = _read_media(HARUNE3D_MODEL if name == "harune.vrm" else f"harune3d/{name}.gz")
+    return _gzip_media(request, HARUNE3D_MODEL if name == "harune.vrm" else f"harune3d/{name}.gz")
+
+
+def _gzip_media(request, path):
+    """卡面庫裡事先 gzip 過的 3D 檔，原樣傳給瀏覽器解壓"""
+    data = _read_media(path)
     res = HttpResponse(data, content_type="application/octet-stream")
     res["Content-Encoding"] = "gzip"
     # gzip 最後 4 個位元組＝解壓後大小；three.js 用 X-File-Size 算下載進度（Content-Length 是壓縮後的大小）
     res["X-File-Size"] = str(int.from_bytes(data[-4:], "little"))
     res["Cache-Control"] = _media_cache_control(request)
     return res
+
+
+# ---------- 🧥 男角 3D：藍外套男角的 VRM 模型（原始專案 07_3D/男角，網站版程式在 07_3D/男角/web，打包到 static/boy3d/） ----------
+# 模型放卡面庫 boy3d/，換模型時換新檔名並把 BOY3D_VERSION 加 1；動作檔直接用晴音 3D 的（/ai/harune3d/f/m/）
+BOY3D_VERSION = 1
+BOY3D_MODEL = "boy3d/boy-v2.vrm.gz"
+
+
+@login_required
+def boy3d(request):
+    """🧥 男角 3D：可以換表情、動作、拿傘的 3D 男角（獨立全螢幕頁）"""
+    return render(request, "player/boy3d.html", {"v": BOY3D_VERSION, "motion_v": HARUNE3D_VERSION})
+
+
+@login_required
+def boy3d_file(request):
+    """男角 3D 的模型（gzip 原樣傳出，和晴音 3D 同一種做法）"""
+    return _gzip_media(request, BOY3D_MODEL)
 
 
 @login_required

@@ -19,7 +19,7 @@ const MEDIA_CACHE = 'ukiyo-media';
 const KEEP = [CACHE, WAKE_PAGE_CACHE, WAKE_VIDEO_CACHE, PAGE_CACHE, SONG_CACHE, CARD_CACHE, GACHA_ANIM_CACHE, MEDIA_CACHE];
 const isMedia = (url) => url.origin === self.location.origin
   && (url.pathname.startsWith('/ai/calendar2027/img/') || url.pathname.startsWith('/guide/media/')
-    || url.pathname.startsWith('/ai/harune3d/f/'));
+    || url.pathname.startsWith('/ai/harune3d/f/') || url.pathname.startsWith('/ai/boy3d/f/'));
 // Django 打包的靜態檔網址含內容指紋（例如 app.cc9828650eeb.css），內容永遠不變
 const HASHED = /\.[0-9a-f]{12}(\.[a-z0-9]+)$/i;
 const isCardImage = (url) => url.origin === self.location.origin && url.pathname.startsWith('/gacha/img/');
