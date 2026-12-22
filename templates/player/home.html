@@ -270,6 +270,20 @@
       <div class="wk-tags"><span>即時 3D</span><span>VRM</span><span>three.js</span></div>
     </div>
   </article>
+  {# 🧥 男角 3D：另開全螢幕頁 /ai/boy3d/（原始專案 fun/Ukiyo看板娘_晴音/Live2D/07_3D/男角），沒進去就不下載 #}
+  <article class="wk-card">
+    <a class="wk-city" href="{% url 'player:boy3d' %}">
+      <img src="{% static 'video/works/boy3d.jpg' %}" alt="男角 3D" loading="lazy" width="960" height="540">
+      <span class="wk-enter">▶ 去見他</span>
+    </a>
+    <div class="wk-body">
+      <h3>男角 3D <small>Boy VRM</small></h3>
+      <p class="wk-tagline">「雨剛停的黃昏街頭，他笑著朝你揮了揮手。」</p>
+      <p class="wk-desc">把一張插畫重現成 3D：藍外套、灰圍巾、黑短髮的暖笑男生。可以 360° 旋轉、切換 13 種表情、走路跑步跳舞與揮手比耶，讓他拿著折疊傘，或按「原圖場景」站回那條雨後的街道。</p>
+      <p class="wk-meta">第一次進入約下載 6 MB（之後存在手機）・建議用近兩三年的手機・手機預設省電模式</p>
+      <div class="wk-tags"><span>即時 3D</span><span>VRM</span><span>three.js</span></div>
+    </div>
+  </article>
   {% if app_env == "staging" %}
   {# ⚔️ 晴音 Tactics：測試站限定的玩法原型（正式站不顯示，/ai/tactics/ 也回 404） #}
   <h3 class="wk-sec">⚔️ 小遊戲（🧪 測試站限定）</h3>

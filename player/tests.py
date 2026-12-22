@@ -576,6 +576,47 @@ class Harune3DPageTests(TestCase):
             self.assertEqual(self.client.get("/ai/harune3d/f/" + name).status_code, 404, name)
 
 
+class Boy3DPageTests(TestCase):
+    """🧥 男角 3D：要登入、自己的模型、動作檔與晴音 3D 共用"""
+
+    def setUp(self):
+        from player import views
+        views._media_cache._d.clear()
+        views._media_cache._size = 0
+
+    def login(self):
+        self.client.force_login(get_user_model().objects.create_user("b3", password="pw-123456"))
+
+    def test_page(self):
+        self.login()
+        res = self.client.get("/ai/boy3d/")
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "/static/boy3d/boy3d.")
+        self.assertContains(res, "CITY_BACK_URL")
+        self.assertContains(res, "/ai/boy3d/f/boy.vrm?v=")
+        self.assertContains(res, "/ai/harune3d/f/m/__NAME__.vrma?v=")
+        self.assertContains(self.client.get("/"), "/ai/boy3d/")
+
+    def test_login_required(self):
+        self.assertEqual(self.client.get("/ai/boy3d/").status_code, 302)
+        self.assertEqual(self.client.get("/ai/boy3d/f/boy.vrm").status_code, 302)
+
+    def test_model_is_sent_gzipped(self):
+        import gzip
+        from unittest import mock
+        from gacha import cards
+        from player import views
+        self.login()
+        raw = b"glTF" + b"\0" * 1000
+        with mock.patch.object(cards, "read_file", return_value=gzip.compress(raw)) as rf:
+            res = self.client.get("/ai/boy3d/f/boy.vrm?v=1")
+        rf.assert_called_once_with(views.BOY3D_MODEL)
+        self.assertEqual(res["Content-Encoding"], "gzip")
+        self.assertEqual(res["X-File-Size"], str(len(raw)))
+        self.assertIn("immutable", res["Cache-Control"])
+        self.assertEqual(gzip.decompress(b"".join(res)), raw)
+
+
 class TacticsStagingOnlyTests(TestCase):
     """⚔️ 晴音 Tactics 只在測試站開放：正式站的網址回 404、AI 創作分頁不顯示入口"""
 
