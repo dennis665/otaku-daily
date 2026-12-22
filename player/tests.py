@@ -521,6 +521,51 @@ class BackstreetPageTests(TestCase):
         self.assertEqual(self.client.get("/ai/backstreet/").status_code, 302)
 
 
+class Harune3DPageTests(TestCase):
+    """🌸 晴音 3D：要登入、頁面載入打包好的 harune3d.js，模型與動作從卡面庫 gzip 檔代為讀取"""
+
+    def setUp(self):
+        from player import views
+        views._media_cache._d.clear()
+        views._media_cache._size = 0
+
+    def login(self):
+        self.client.force_login(get_user_model().objects.create_user("h3", password="pw-123456"))
+
+    def test_page(self):
+        self.login()
+        res = self.client.get("/ai/harune3d/")
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "/static/harune3d/harune3d.")
+        self.assertContains(res, "CITY_BACK_URL")
+        self.assertContains(res, "/ai/harune3d/f/harune.vrm?v=")
+        self.assertContains(self.client.get("/"), "/ai/harune3d/")
+
+    def test_login_required(self):
+        self.assertEqual(self.client.get("/ai/harune3d/").status_code, 302)
+        self.assertEqual(self.client.get("/ai/harune3d/f/harune.vrm").status_code, 302)
+
+    def test_file_is_sent_gzipped(self):
+        import gzip
+        from unittest import mock
+        from gacha import cards
+        self.login()
+        raw = b"glTF" + b"\0" * 1000
+        with mock.patch.object(cards, "read_file", return_value=gzip.compress(raw)) as rf:
+            res = self.client.get("/ai/harune3d/f/m/wave.vrma?v=1")
+        rf.assert_called_once_with("harune3d/m/wave.vrma.gz")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["Content-Encoding"], "gzip")
+        self.assertEqual(res["X-File-Size"], str(len(raw)))
+        self.assertIn("immutable", res["Cache-Control"])
+        self.assertEqual(gzip.decompress(b"".join(res)), raw)
+
+    def test_bad_names(self):
+        self.login()
+        for name in ["../index.json", "m/../../x.vrma", "harune.glb", "m/Wave.vrma"]:
+            self.assertEqual(self.client.get("/ai/harune3d/f/" + name).status_code, 404, name)
+
+
 class TacticsStagingOnlyTests(TestCase):
     """⚔️ 晴音 Tactics 只在測試站開放：正式站的網址回 404、AI 創作分頁不顯示入口"""
 
