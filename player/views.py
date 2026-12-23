@@ -126,10 +126,12 @@ def backstreet(request):
 # ---------- 🌸 晴音 3D：看板娘晴音的 VRM 模型（原始專案 fun/Ukiyo看板娘_晴音/Live2D/07_3D，網站版程式在 07_3D/web） ----------
 # 模型與動作放在不公開的卡面庫 harune3d/（事先 gzip 過：模型 harune.vrm.gz、動作 m/<名稱>.vrma.gz），
 # 由 /ai/harune3d/f/<檔名> 代為讀取、要登入；換檔時把 HARUNE3D_VERSION 加 1，手機才會重新下載
-HARUNE3D_VERSION = 3   # 2：換成 Harune_v9；3：v9 小更新（前襟滾邊、拿掉側髮辮）（2026-12-22）
+HARUNE3D_VERSION = 4   # 2：換成 Harune_v9；3：v9 小更新（前襟滾邊、拿掉側髮辮）（2026-12-22）；4：Harune_v11，可穿脫外套（2026-12-23）
 # 模型檔名跟著版本換、不覆蓋舊檔（舊的 harune.vrm.gz 是 v8）：卡面庫先放新模型，還沒合併的正式站也不會被換掉
-HARUNE3D_MODEL = "harune3d/harune-v9.vrm.gz"
-_HARUNE3D_FILE = re.compile(r"^(harune\.vrm|m/[a-z_]+\.vrma)$")
+HARUNE3D_MODEL = "harune3d/harune-v11.vrm.gz"
+# v11 外套的網格（coat.json）與預先算好的脫外套布料軌跡（coat_off.bin），和模型同版、一起換檔名
+_HARUNE3D_FILES = {"harune.vrm": HARUNE3D_MODEL, "coat.json": "harune3d/coat-v11.json.gz", "coat_off.bin": "harune3d/coat_off-v11.bin.gz"}
+_HARUNE3D_FILE = re.compile(r"^(harune\.vrm|coat\.json|coat_off\.bin|m/[a-z_]+\.vrma)$")
 
 
 @login_required
@@ -143,7 +145,7 @@ def harune3d_file(request, name):
     """晴音 3D 的模型與動作：卡面庫存的是 gzip 壓縮檔，直接用 Content-Encoding: gzip 傳給瀏覽器（不在伺服器解壓）"""
     if not _HARUNE3D_FILE.match(name):
         raise Http404
-    return _gzip_media(request, HARUNE3D_MODEL if name == "harune.vrm" else f"harune3d/{name}.gz")
+    return _gzip_media(request, _HARUNE3D_FILES.get(name) or f"harune3d/{name}.gz")
 
 
 def _gzip_media(request, path):
