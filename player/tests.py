@@ -570,6 +570,19 @@ class Harune3DPageTests(TestCase):
             self.client.get("/ai/harune3d/f/harune.vrm?v=2")
         rf.assert_called_once_with(views.HARUNE3D_MODEL)
 
+    def test_coat_files_use_versioned_names(self):
+        import gzip
+        from unittest import mock
+        from gacha import cards
+        from player import views
+        self.login()
+        for name in ["coat.json", "coat_off.bin"]:
+            with mock.patch.object(cards, "read_file", return_value=gzip.compress(b"x")) as rf:
+                res = self.client.get(f"/ai/harune3d/f/{name}?v=4")
+            self.assertEqual(res.status_code, 200)
+            rf.assert_called_once_with(views._HARUNE3D_FILES[name])
+            self.assertIn("-v11.", views._HARUNE3D_FILES[name])
+
     def test_bad_names(self):
         self.login()
         for name in ["../index.json", "m/../../x.vrma", "harune.glb", "m/Wave.vrma"]:

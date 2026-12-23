@@ -76,7 +76,8 @@
     window.CITY_BACK_URL = "{% url 'player:home' %}?tab=works";
     window.HARUNE3D = {
       model: "{% url 'player:harune3d_file' 'harune.vrm' %}?v={{ v }}",
-      motion: "{% url 'player:harune3d_file' 'm/__NAME__.vrma' %}?v={{ v }}"
+      motion: "{% url 'player:harune3d_file' 'm/__NAME__.vrma' %}?v={{ v }}",
+      coat: { json: "{% url 'player:harune3d_file' 'coat.json' %}?v={{ v }}", bin: "{% url 'player:harune3d_file' 'coat_off.bin' %}?v={{ v }}" }
     };
   </script>
 </head>
@@ -142,7 +143,8 @@
       </div>
     </section>
     <section data-pane="wear" hidden>
-      <label class="h3-row"><span>白色外套</span><input type="checkbox" id="h3-jacket"></label>
+      <div class="h3-row" id="h3-coat-row" hidden><span>白色外套<small>脫下會掛到旁邊的衣架上</small></span><span class="h3-btns" style="display:block;margin:0;flex:none"><button type="button" id="h3-coat">脫外套</button></span></div>
+      <label class="h3-row" id="h3-jacket-row"><span>白色外套</span><input type="checkbox" id="h3-jacket"></label>
       <div class="h3-sec">配件</div>
       <div class="h3-wear">
         <label class="h3-row"><span>貓耳耳機</span><input type="checkbox" id="h3-wear-Headset"></label>
